@@ -3,7 +3,7 @@
 A pi extension that manages a workspace's terms file and checks its Markdown against it, through
 the `Terms` tool and the after-edit check. pi-dent bundles it through its `pi.extensions`.
 
-This repository follows the dx repo standard.
+This repository follows the dev repo standard.
 
 ## Read first
 
