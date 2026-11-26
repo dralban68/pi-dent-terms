@@ -5,7 +5,7 @@ looks entries up, checks its workspace, and runs the operations on its terms fil
 after-edit check, which checks a document that the host's `edit` or `write` tool changed. The
 terms file, matching, checks, and operations are owned by [terms.md](terms.md).
 
-## 1. Package and registration
+## 1. Package and registration {#package-and-registration}
 
 The package name is `pi-dent-terms`. The `pi` key of its `package.json` holds the package manifest,
 whose `extensions` array MUST be exactly `["./index.ts"]`; that module's default export is the
@@ -29,7 +29,7 @@ another tool call. `renderCall` and `renderResult` are not set. Every rejection 
 specification gives is a tool error (`isError: true`) whose content is its error text alone,
 with no `details`.
 
-### 1.1 Parameter schema
+### 1.1 Parameter schema {#parameter-schema}
 
 The parameter schema is a JSON object schema with `type: "object"` and
 `additionalProperties: false`, with one required field, `action`; every other field is optional
@@ -67,7 +67,7 @@ items, the values of `action`, `key`, and `reason`, and the set of admitted prop
 nothing else. Each field other than `changes` maps to the operation parameter of the same name ([terms.md](terms.md), Section 6); `merge` passes the one id of `into` as its
 `into`.
 
-### 1.2 Validation
+### 1.2 Validation {#validation}
 
 Execution-time validation MUST reject the call with the error text of the first failing check,
 in this order, before any file is read:
@@ -104,7 +104,7 @@ Condition 1 applies to each field examined, condition 2 to `from`; conditions 3 
 as a whole,
 condition 6 naming `from` when it is set, else `path`, `<p>` being the base path.
 
-### 1.3 Model-facing texts
+### 1.3 Model-facing texts {#model-facing-texts}
 
 The texts of this section are what a model reads to choose and fill a call; each MUST be
 registered verbatim, and none cites a specification.
@@ -147,7 +147,7 @@ Each property of the parameter schema carries this `description`:
 | `path`              | `For import: the workspace-relative path of the Markdown thesaurus.`                                                                                                                        |
 | `changes`           | `For check: the changed files, each { path, before, from }: before is the text before the change, null for a new file; from is the old path of a moved file.`                               |
 
-## 2. Workspace access
+## 2. Workspace access {#workspace-access}
 
 The workspace of a call or an event is that of the workspace root ([terms.md](terms.md),
 Section 1.1) of the invoking session's working directory. Each call reads the terms file anew
@@ -188,7 +188,7 @@ file, including a `.gitignore` in `.pi/pi-dent/`; a failed write is a tool error
 When a call's abort signal fires while a Git command of the call runs, the extension MUST end that
 Git process; the call is then rejected as a Git failure (`git failed: <message>`).
 
-## 3. Actions
+## 3. Actions {#actions}
 
 A result's content is one text block holding its result text. In a result text, `"<x>"` is the
 value as ECMAScript `JSON.stringify` writes it ([ECMA-262]), lines are joined by one line feed,
@@ -196,7 +196,7 @@ and the words `entries`, `findings`, `documents`, `occurrences`, `candidates`, a
 plural
 whatever the number. `isError` is unset on every result of this section.
 
-### 3.1 `find`
+### 3.1 `find` {#find}
 
 `<query>` is `query` normalised ([terms.md](terms.md), Section 4.1). The filters are `status`,
 `key`, `group`, and `owner`, each when present. An entry matches when each of these that is
@@ -233,7 +233,7 @@ When the terms file gives T001 findings, the line `.pi/pi-dent/terms.yaml has <k
 run check` ends the text, with or without a match. `details` is `{ action: "find", ids: [<id>…] }`,
 the matching ids in listed order.
 
-### 3.2 `check`
+### 3.2 `check` {#check}
 
 The text is the line `<n> findings · <d> documents · <e> entries`, then the text of each finding
 of the check of the workspace ([terms.md](terms.md), Section 5.1), in order, one per line. `<d>`
@@ -252,7 +252,7 @@ label occurrence of it, in order, `  <path>:<line>:<column> "<text>"`, indented 
 `<text>` being its normalised source text. `details` also holds
 `occurrences: [{ id, path, line, column, text }…]`, in the same order.
 
-### 3.3 Operations
+### 3.3 Operations {#operations}
 
 The actions `add`, `update`, `rename`, `merge`, `split`, `deprecate`, `reown`, and `import` run the
 operation of the same name ([terms.md](terms.md), Section 6, including `update` in Section 6.9).
@@ -291,16 +291,16 @@ No occurrences to edit.
 item without a suggested text; for `import` it also holds `candidates: [{ id, text }…]` and
 `localIds: [<id>…]`, the local ids in ascending order, empty when none qualify.
 
-## 4. After-edit check
+## 4. After-edit check {#after-edit-check}
 
-### 4.1 Effective setting
+### 4.1 Effective setting {#effective-setting}
 
 The after-edit check is off for a workspace without a terms file. Otherwise it is on when the
 terms file's `settings.checkAfterEdit` is `true` and off when it is `false`; when that value is
 absent or counts as absent ([terms.md](terms.md), Section 2.2), the configuration value of
 Section 4.2 decides, and without one the check is off.
 
-### 4.2 Configuration
+### 4.2 Configuration {#configuration}
 
 This specification contributes the root key `terms` to pi-dent's configuration file
 (pi-dent-agent `specs/config-file.md`, Section 2):
@@ -326,7 +326,7 @@ extension instance, at that `session_start`, through the host `notify` API at le
 as `pi-dent-terms: <message>`. Other diagnostics of config-file.md, Sections 1, 2, and 7 (layer read,
 parse, root, substitution) are not reported by this extension.
 
-### 4.3 Checking a written document
+### 4.3 Checking a written document {#checking-a-written-document}
 
 The extension MUST handle every `tool_result` event whose tool name is `edit` or `write` and
 whose `isError` is false. Its target is the event input's `path` when it is a string, with one
@@ -341,12 +341,12 @@ the handler MUST return the event's content with one text block appended:
 being the target's workspace path. In every other case, a failure to run Git or read a file
 included, the handler MUST leave the result unchanged.
 
-## 5. Normative references
+## 5. Normative references {#normative-references}
 
 - [ECMA-262] ECMAScript Language Specification, 14th edition (June 2023), Ecma International:
   `String.prototype.toLowerCase` and `JSON.stringify`.
 
-## 6. Specification gaps
+## 6. Specification gaps {#specification-gaps}
 
 - Whether a child session binds `Terms`, and whether the host fires `tool_result` for a child
   session's `edit` and `write`, is the host's and pi-dent's.

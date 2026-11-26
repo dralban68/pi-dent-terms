@@ -12,9 +12,9 @@ operation its parameters and the date. The same
 inputs MUST give the same output, byte for byte. The library MUST NOT read or write files,
 read the clock, or run processes; the extension supplies the inputs and writes the output ([terms-tool.md](terms-tool.md), Section 2).
 
-## 1. Workspace
+## 1. Workspace {#workspace}
 
-### 1.1 Workspace root
+### 1.1 Workspace root {#workspace-root}
 
 The workspace root of a directory is the top level of the Git working tree that contains it,
 the directory `git rev-parse --show-toplevel` prints when run in it. A directory outside every
@@ -22,7 +22,7 @@ Git working tree has no workspace root. The workspace of a workspace root is the
 tree below it, with its documents and its terms file. A workspace path is a path relative to
 the workspace root, its segments joined by `/`, with no empty, `.`, or `..` segment.
 
-### 1.2 Documents
+### 1.2 Documents {#documents}
 
 The documents of a workspace are the files that `git ls-files -z --cached --others
 --exclude-standard`, run in the workspace root, lists and that meet all of these:
@@ -49,9 +49,9 @@ texts above. An absent external owner text is unavailable, not an empty text. Se
 defines the check that uses these texts; the extension supplies them per
 [terms-tool.md](terms-tool.md), Section 2.
 
-## 2. Terms file
+## 2. Terms file {#terms-file}
 
-### 2.1 Location and syntax
+### 2.1 Location and syntax {#location-and-syntax}
 
 The terms file of a workspace is `.pi/pi-dent/terms.yaml` under its workspace root; no other path
 is the terms file. Its text is its bytes decoded as UTF-8, without a leading U+FEFF, parsed as one
@@ -60,7 +60,7 @@ is a string. A text that is not valid UTF-8, that does not parse, that holds oth
 document, or that has a duplicate key in a mapping gives one T001 finding (Section 5.2) and no
 settings and no entries.
 
-### 2.2 Root
+### 2.2 Root {#root}
 
 The root MUST be a mapping; a root that is not gives one T001 finding and no settings and no
 entries. A `terms` value that is absent or not a sequence gives one T001 finding and no entries.
@@ -80,7 +80,7 @@ An unknown key of the root, of `settings`, of an entry, or of a history item fol
 unknown-key rule (pi-dent-agent `specs/config-file.md`, Section 2), the one
 diagnostic being one T001 finding that names the object and all its unknown keys.
 
-### 2.3 Entries
+### 2.3 Entries {#entries}
 
 An entry is the record of one concept. A string is one line when it holds neither a line feed
 nor a carriage return; a non-empty line is a one-line string holding a character other than white
@@ -112,7 +112,7 @@ a T001 finding whose `<value path>` (Section 5.2) is the entry or lies under it,
 for unknown keys, is left out of every other check, of matching, and of the operations' changes;
 its `id`, when it is a string, still counts as an existing id.
 
-### 2.4 History items
+### 2.4 History items {#history-items}
 
 A history item is a mapping with the keys `date`, a valid calendar date in the complete extended
 form `YYYY-MM-DD` of [ISO 8601], `op`, and the operands of one operand set of its `op`, each
@@ -137,7 +137,7 @@ is a string, a list operand a sequence of strings, and `reason` takes the values
 absent or not one of these values, no operand set is taken and the item's keys other than `date` and
 `op` are not checked.
 
-### 2.5 Canonical form
+### 2.5 Canonical form {#canonical-form}
 
 Every terms file an operation writes is in canonical form:
 
@@ -165,9 +165,9 @@ Every terms file an operation writes is in canonical form:
 > Note (non-normative): with no flow collection and single quotes where they save escapes, oxfmt
 > leaves a written terms file unchanged.
 
-## 3. Prose
+## 3. Prose {#prose}
 
-### 3.1 Parsing
+### 3.1 Parsing {#parsing}
 
 When line 1 of a document is exactly `---` and a later line is exactly `---`, lines 1 through
 the first such later line are front matter: they hold no prose, and the document is parsed as if
@@ -175,7 +175,7 @@ they were blank, so that line numbers stay. The document is parsed per [CommonMa
 tables extension of [GFM] (Section 4.10) and no other extension; a link destination is taken
 as CommonMark gives it, without percent-decoding.
 
-### 3.2 Prose runs
+### 3.2 Prose runs {#prose-runs}
 
 A prose block is a heading, a paragraph, or a table cell, wherever it is nested: list items and
 block quotes hold paragraphs. Code blocks, HTML blocks, link reference definitions, front
@@ -197,7 +197,7 @@ The space of a line break has no position: no occurrence starts or ends with a s
 output reports one. A link destination, a link title, and a link label contribute nothing.
 Prose is the characters of the prose runs of the documents.
 
-### 3.3 Suppression comments
+### 3.3 Suppression comments {#suppression-comments}
 
 A suppression comment is an HTML comment whose text between `<!--` and `-->`, with leading and
 trailing white space removed, is `terms-ignore` or starts with `terms-ignore` followed by white
@@ -218,9 +218,9 @@ For example, a standalone `<!-- terms-ignore P001: quoted legacy wording -->` on
 blank lines 2 and 3, and prose on line 4 targets line 4. If only blank lines follow the
 comment, it has no target. Another nonblank comment or a code-block line is not skipped.
 
-## 4. Matching
+## 4. Matching {#matching}
 
-### 4.1 Phrases
+### 4.1 Phrases {#phrases}
 
 A word character is a character of Unicode general category L, M, or N ([Unicode], Section
 4.5); white space is a character with the Unicode property White_Space ([Unicode], Section 4.6).
@@ -255,7 +255,7 @@ entry, its kind, and whether it is plural and whether it is capitalised:
 
 The reject phrases of a deprecated entry give no variant.
 
-### 4.2 Occurrences
+### 4.2 Occurrences {#occurrences}
 
 An occurrence is a place in a prose run where a variant is found. Each prose run is scanned from
 its first character. At a position `i`, a variant `v` is found when, from `i`:
@@ -276,7 +276,7 @@ continues at `i` + 1. An occurrence starts at the position of its first characte
 text is the document text from the start of its first character's source to the end of its last
 character's source.
 
-### 4.3 Uses
+### 4.3 Uses {#uses}
 
 A document uses an active entry when it has an occurrence of kind `label` or `form` of that
 entry, or a code span whose entire content, as CommonMark decodes it and then normalised per
@@ -295,9 +295,9 @@ code span remains a barrier under Section 3.2: it gives no occurrence, so no pro
 and no edit list item. For T006 an available external owner text is parsed
 and tested for use by these same rules without becoming a document.
 
-## 5. Checks
+## 5. Checks {#checks}
 
-### 5.1 Findings
+### 5.1 Findings {#findings}
 
 A finding is one reported problem: a workspace path, a line, a column, a code, and a message.
 Its text is `<path>:<line>:<column> <code> <message>`. In a message, `"<x>"` is the value as
@@ -310,7 +310,7 @@ The file checks are those of Section 5.2; the prose checks of a document are tho
 prose checks of every document, ordered, with every finding a valid suppression comment
 suppresses left out.
 
-### 5.2 File checks
+### 5.2 File checks {#file-checks}
 
 A file check finding has the path `.pi/pi-dent/terms.yaml`. `<id>` is the concerned entry's `id`. A
 T001 finding concerns the entry its `<value path>` is or lies under, left in or not. Any other
@@ -380,7 +380,7 @@ The cycle set of an entry is the set of entries it reaches by following `replace
 more times and that reach it back the same way; `<ids>` are their ids in ascending order, joined
 by `, `. An entry left out under Section 2.3 gives no finding other than T001.
 
-### 5.3 Prose checks
+### 5.3 Prose checks {#prose-checks}
 
 A prose check finding has the document's path and the start position of its occurrence or
 suppression comment. `<text>` is the spelled prose text of the occurrence, normalised.
@@ -397,7 +397,7 @@ empty when it has no replacement, else `: use ` followed by `"<label>" (<id>)` f
 replacement in `replacedBy` order, or `<id>` alone for an id that names no entry left in under
 Section 2.3, joined by a space, `or`, and a space.
 
-### 5.4 Change checks
+### 5.4 Change checks {#change-checks}
 
 A change set describes how the workspace differs from an earlier state of it, its base
 workspace, as a list of changes; a change is one item of a change set. The caller supplies it:
@@ -469,9 +469,9 @@ changed line. Each is the entry's
 source text normalised (Section 4.1). They are ordered by `id`, then path, line, and column;
 suppression comments do not change them.
 
-## 6. Operations
+## 6. Operations {#operations}
 
-### 6.1 Common rules
+### 6.1 Common rules {#common-rules}
 
 An operation is one of `add`, `update`, `rename`, `merge`, `split`, `deprecate`, `reown`, and `import`.
 It takes the terms file's bytes, absent when there is no terms file, the documents,
@@ -513,7 +513,7 @@ A suggested label is turned into its plural when the occurrence's variant is plu
 suggested when it has no plural, and then into its capitalised variant when the occurrence's
 variant is capitalised and the label has one. An operation MUST NOT change a document.
 
-### 6.2 `add`
+### 6.2 `add` {#add}
 
 Parameters: `id`, `label`, `meaning`, `owner`, `group`, `key`, and optionally `reject`,
 `distinguish`, and `forms`. Refusal: `<id> is already an entry` when an entry has the `id`.
@@ -521,7 +521,7 @@ When the terms file is absent, the input is a terms file without settings and en
 operation inserts an active entry with these fields at its place in `id` order. The edit list
 holds the occurrences of kind `reject` of the new entry.
 
-### 6.3 `rename`
+### 6.3 `rename` {#rename}
 
 Parameters: `id`, naming an active entry, `label`, and optionally `forms`. Refusal:
 `<id> is already labelled "<label>"` when `label` equals the entry's label after normalisation. The operation
@@ -534,7 +534,7 @@ operation appended; one whose phrase was an old `forms` phrase has no suggested 
 `label` as written, not normalised: the phrase it appends to `reject`, the `from` operand of its
 history item, and the old label of the summary are that text.
 
-### 6.4 `merge`
+### 6.4 `merge` {#merge}
 
 Parameters: `id` and `into`, each naming an active entry. Refusal:
 `cannot merge <id> into itself` when they are equal. The operation sets the entry `id` to
@@ -545,7 +545,7 @@ history item on `id` has the operand `into`, the one on `into` the operand `from
 holds the occurrences of kind `deprecated` of `id` and of kind `reject` of `into` whose variant
 came from a phrase this operation moved.
 
-### 6.5 `split`
+### 6.5 `split` {#split}
 
 Parameters: `id`, naming an active entry, and `into`, a list of ids, each naming an active
 entry. The operation sets the entry `id` to `status` `deprecated`, `reason` `split`, and
@@ -554,7 +554,7 @@ entry the operand `from`; a list of fewer than two ids, or one naming `id`, give
 refusal 4 of Section 6.1. The edit list holds the occurrences of kind `deprecated` of `id`; none
 has a suggested text.
 
-### 6.6 `deprecate`
+### 6.6 `deprecate` {#deprecate}
 
 Parameters: `id`, naming an active entry, `reason`, either `renamed` or `out-of-scope`, and
 optionally `replacedBy`, a list of ids, each naming an active entry. The operation sets the
@@ -565,13 +565,13 @@ reason does not admit gives the finding of refusal 4 of Section 6.1. The edit li
 occurrences of kind `deprecated` of `id` and of kind `reject` of the replacement whose variant
 came from a phrase this operation moved.
 
-### 6.7 `reown`
+### 6.7 `reown` {#reown}
 
 Parameters: `id`, naming an active entry, and `owner`. Refusal:
 `<id> is already owned by <owner>` when `owner` equals the entry's `owner`. The operation sets
 `owner`. The edit list is empty.
 
-### 6.8 `import`
+### 6.8 `import` {#import}
 
 `import` builds the entries of an empty terms file from a thesaurus table of one document.
 Parameter: `path`. Refusals, in order:
@@ -628,7 +628,7 @@ order.
 > Note (non-normative): whether an item names a specific phrase or an ordinary word is a
 > judgement; the candidates are returned for the agent to add with `update`'s `addReject` or drop.
 
-### 6.9 `update`
+### 6.9 `update` {#update}
 
 Parameters: `id`, naming an active entry, or any entry when `status` is given, and optionally
 `status`, `key`, `meaning`, `addReject`, `removeReject`, `addDistinguish`, and
@@ -691,7 +691,7 @@ item whose `meaning` is the old text.
 > Note (non-normative): a changed meaning keeps the label, for a concept that widens or is
 > described better. A concept that becomes a different one is a `split` or a `deprecate`.
 
-## 7. Normative references
+## 7. Normative references {#normative-references}
 
 - [CommonMark] CommonMark Spec, version 0.31.2 (2024-01-28), J. MacFarlane: Section 2.1
   (characters and lines), Section 4 (leaf blocks), Section 5 (container blocks), and Section 6
@@ -708,7 +708,7 @@ item whose `meaning` is the old text.
 - [ISO 8601] ISO 8601-1:2019, Date and time — Representations for information interchange —
   Part 1: Basic rules: the calendar date, complete representation, extended format.
 
-## 8. Specification gaps
+## 8. Specification gaps {#specification-gaps}
 
 - Whether a `reject` phrase is a specific phrase or an ordinary word, whether a `label` is in
   base form, and whether a `meaning` is one sentence are not checked.
