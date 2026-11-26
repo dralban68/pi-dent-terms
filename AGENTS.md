@@ -33,3 +33,4 @@ pi -ne -e ./      # run pi with only this extension loaded
 - pi-dent-terms owns the names `.pi/pi-dent/terms.yaml`, `terms-ignore`, the check codes, the `Terms`
   tool, the configuration key `terms`, and the diagnostic prefix `pi-dent-terms:`; pi-dent owns
   `pi-dent.conf`, `~/.pi/pi-dent/`, and `PI_DENT_*`.
+- Published to npm, so package.json is not private: the one accepted dev audit finding.
