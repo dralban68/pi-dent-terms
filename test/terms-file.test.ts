@@ -645,7 +645,7 @@ test("2.5 canonical: settings are written when they have a key, before terms", (
   );
 });
 
-test("2.5 canonical: an entry is written in the field order of Section 2.3", () => {
+test("2.5 canonical: an entry is written in the field order of specs/terms.md#entries", () => {
   assert.equal(
     writeTermsFile({ settings: {}, entries: [FULL] }),
     [
@@ -697,7 +697,7 @@ test("2.5 canonical: empty lists and absent optional fields are not written", ()
   );
 });
 
-test("2.5 canonical: history operands are written in the table order of Section 2.4", () => {
+test("2.5 canonical: history operands are written in the table order of specs/terms.md#history-items", () => {
   const items: Entry["history"] = [
     { date: "2024-01-01", op: "rename", from: "old", to: "new" },
     { date: "2024-01-02", op: "split", into: ["a", "b"] },

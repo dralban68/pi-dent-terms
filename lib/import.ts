@@ -1,5 +1,5 @@
 /**
- * Import of thesaurus tables into entries (specs/terms.md, Section 6.8): row problems, ids,
+ * Import of thesaurus tables into entries (specs/terms.md#import): row problems, ids,
  * owners, groups, distinguish ids, and reject candidates.
  */
 
@@ -32,7 +32,7 @@ interface Row {
 
 /**
  * Reads the thesaurus tables of one document (`text`, the document at `path`) into active entries
- * dated `date` (Section 6.8, refusals 3 and 4 of the table rows). The caller has checked the
+ * dated `date` (specs/terms.md#import, refusals 3 and 4 of the table rows). The caller has checked the
  * terms file and that `path` is a document.
  */
 export function readThesaurus(
@@ -108,7 +108,7 @@ export function readThesaurus(
   return { entries: deriveKeys(entries, documents), candidates };
 }
 
-/** Derives keys from uses in the complete proposed matching (Section 6.8). */
+/** Derives keys from uses in the complete proposed matching (specs/terms.md#import). */
 function deriveKeys(entries: readonly Entry[], documents: ReadonlyMap<string, string>): Entry[] {
   const variants = variantsOf(entries);
   const users = new Map<string, Set<string>>();
@@ -130,7 +130,7 @@ function deriveKeys(entries: readonly Entry[], documents: ReadonlyMap<string, st
   });
 }
 
-/** The cell text of a column, normalised; a missing cell is empty (Section 6.8). */
+/** The cell text of a column, normalised; a missing cell is empty (specs/terms.md#import). */
 function cellText(row: ProseRow, column: number): string {
   return normalise(row.cells[column]?.text ?? "");
 }
@@ -168,7 +168,7 @@ function labelOfOther(row: Row, rows: readonly Row[], item: string): boolean {
   return rows.some((other) => other !== row && other.term === item);
 }
 
-/** The ids of the other rows whose label equals an item of the row, without repeats (Section 6.8). */
+/** The ids of the other rows whose label equals an item of the row, without repeats (specs/terms.md#import). */
 function distinguishOf(row: Row, rows: readonly Row[]): string[] {
   const out: string[] = [];
   for (const item of row.items) {
@@ -188,7 +188,7 @@ function directoryOf(path: string): string {
 }
 
 /**
- * The owner path of a row (Section 6.8), or undefined when the Owner cell gives no owner path.
+ * The owner path of a row (specs/terms.md#import), or undefined when the Owner cell gives no owner path.
  */
 function ownerOf(path: string, cell: ProseCell | undefined): string | undefined {
   const link = cell?.links[0];

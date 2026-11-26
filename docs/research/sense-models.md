@@ -36,8 +36,7 @@ Drive link returns 404, and no copy is on Hugging Face.
 
 ## Results
 
-As judges ([sense-models/results.md](sense-models/results.md); baselines from the earlier
-experiments):
+As judges (`sense-models/results.md`, not tracked; baselines from the earlier experiments):
 
 | Judge                       | AUC  | AUC within mixed pairs | Best accuracy | Hidden at recall 1.0 | ms/item |
 | --------------------------- | ---- | ---------------------- | ------------- | -------------------- | ------- |
@@ -63,7 +62,7 @@ what a filter could drop without losing a real finding. Rerankers show their bet
 
 For triage, k-means within each pair, Haiku's verdict on each cluster's representative, and
 items below a similarity cut-off sent to Haiku as well. The cut-off was swept in steps of 0.02
-([sense-models/sweeps/](sense-models/sweeps)):
+(`sense-models/sweeps/`, not tracked):
 
 | Embedding                          | Recall at 15% of calls | Calls for recall 0.97 | Calls for recall 1.00 |
 | ---------------------------------- | ---------------------- | --------------------- | --------------------- |

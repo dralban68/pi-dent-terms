@@ -1,7 +1,8 @@
 /**
  * pi-dent-terms - see specs/.
  *
- * Wiring only: every building block lives in lib/ (specs/terms-tool.md, Sections 1 and 4).
+ * Wiring only: every building block lives in lib/ (specs/terms-tool.md#package-and-registration and
+ * specs/terms-tool.md#after-edit-check).
  */
 
 import { homedir } from "node:os";
@@ -14,7 +15,7 @@ import { createTermsTool } from "./lib/tool.ts";
 import { realWorkspace } from "./lib/workspace.ts";
 
 export default function piDentTerms(pi: ExtensionAPI): void {
-  // Read once per extension instance, at its first session_start (specs/terms-tool.md, 4.2).
+  // Read once per extension instance, at its first session_start (specs/terms-tool.md#configuration).
   // The project layer is `<cwd>` of the process (pi-dent's config-file.md, Section 1), not the session's.
   let config: TermsConfig | undefined;
 

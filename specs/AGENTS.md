@@ -14,8 +14,11 @@ the conformance rule. This file holds only this repository's differences from it
 
 - A resource spec is `<subject>.md`; the tool spec over it is `<subject>-tool.md`, which links the
   resource spec as its owning contract.
-- pi-dent's specifications (pi-dent-agent `specs/`) may be cited, never linked, as owning contracts for what pi-dent
-  provides. Configuration is a root key contributed to pi-dent's `config-file.md`, Section 2, whose
+- pi-dent's specifications (pi-dent-agent `specs/`) may be cited, never linked, as owning contracts
+  for what pi-dent provides, by `Section N`: `.config/spec-map.json` lists `config-file.md` under
+  `externalSpecs` until pi-dent-agent publishes its section ids.
+- `.config/spec-map.json` skips `docs/research/jev-term-sense/items.json`: its text fields quote the
+  specs as they stood, section numbers included, and stay verbatim. Configuration is a root key contributed to pi-dent's `config-file.md`, Section 2, whose
   unknown-key rule is the one policy; the terms file is workspace data, not configuration.
 - A length or a column counted in characters counts UTF-16 code units; a duration shown in whole
   seconds is rounded down.

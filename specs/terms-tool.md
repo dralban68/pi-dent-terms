@@ -14,15 +14,15 @@ extension factory.
 The extension MUST register the tool through the host `registerTool` API when it loads, in every
 run mode:
 
-| Field           | Value                                  |
-| --------------- | -------------------------------------- |
-| `name`          | `"Terms"`                              |
-| `label`         | `"Terms"`                              |
-| `description`   | The text of Section 1.3                |
-| `promptSnippet` | The text of Section 1.3                |
-| `parameters`    | The parameter schema of Section 1.1    |
-| `executionMode` | `"sequential"`                         |
-| `renderShell`   | not set: the host's default tool shell |
+| Field           | Value                                                 |
+| --------------- | ----------------------------------------------------- |
+| `name`          | `"Terms"`                                             |
+| `label`         | `"Terms"`                                             |
+| `description`   | The text of [model-facing texts](#model-facing-texts) |
+| `promptSnippet` | The text of [model-facing texts](#model-facing-texts) |
+| `parameters`    | The [parameter schema](#parameter-schema)             |
+| `executionMode` | `"sequential"`                                        |
+| `renderShell`   | not set: the host's default tool shell                |
 
 `executionMode` `"sequential"` makes the host run a `Terms` call alone, never concurrently with
 another tool call. `renderCall` and `renderResult` are not set. Every rejection this
@@ -36,36 +36,36 @@ The parameter schema is a JSON object schema with `type: "object"` and
 in the schema and admits `null` beside the type in the table, and each action accepts only its
 fields below. A field whose value is `null` counts as absent.
 
-| Field               | Type                                                                                                             | Actions                                                           | Contract                                                                            |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `action`            | `"find" \| "check" \| "add" \| "update" \| "rename" \| "merge" \| "split" \| "deprecate" \| "reown" \| "import"` | all                                                               | The action (Section 3).                                                             |
-| `query`             | string? \| null                                                                                                  | `find`                                                            | The text looked up (Section 3.1).                                                   |
-| `id`                | string? \| null                                                                                                  | `add`, `update`, `rename`, `merge`, `split`, `deprecate`, `reown` | Required. The entry the operation acts on.                                          |
-| `label`             | string? \| null                                                                                                  | `add`, `rename`                                                   | Required. The label.                                                                |
-| `meaning`           | string? \| null                                                                                                  | `add`, `update`                                                   | Required for `add`, optional for `update`. The meaning.                             |
-| `owner`             | string? \| null                                                                                                  | `find`, `add`, `reown`                                            | Required for `add` and `reown`. The owner path ([terms.md](terms.md), Section 1.2). |
-| `group`             | string? \| null                                                                                                  | `find`, `add`                                                     | Required for `add`. The group.                                                      |
-| `key`               | `"shared" \| "confusable" \| "local"`? \| null                                                                   | `find`, `add`, `update`                                           | Required for `add`. The key.                                                        |
-| `status`            | `"active" \| "deprecated"`? \| null                                                                              | `find`, `update`                                                  | The status; for `update`, `active` only.                                            |
-| `reject`            | string[]? \| null                                                                                                | `add`                                                             | The reject phrases.                                                                 |
-| `distinguish`       | string[]? \| null                                                                                                | `add`                                                             | The ids to distinguish.                                                             |
-| `addReject`         | string[]? \| null                                                                                                | `update`                                                          | Reject phrases to add.                                                              |
-| `removeReject`      | string[]? \| null                                                                                                | `update`                                                          | Reject phrases to remove.                                                           |
-| `addDistinguish`    | string[]? \| null                                                                                                | `update`                                                          | Distinguish ids to add symmetrically.                                               |
-| `removeDistinguish` | string[]? \| null                                                                                                | `update`                                                          | Distinguish ids to remove symmetrically.                                            |
-| `forms`             | string[]? \| null                                                                                                | `add`, `rename`                                                   | The irregular forms of the label.                                                   |
-| `into`              | string[]? \| null                                                                                                | `merge`, `split`                                                  | Required. The ids merged or split into.                                             |
-| `reason`            | `"renamed" \| "out-of-scope"`? \| null                                                                           | `deprecate`                                                       | Required. The reason.                                                               |
-| `replacedBy`        | string[]? \| null                                                                                                | `deprecate`                                                       | The replacements.                                                                   |
-| `path`              | string? \| null                                                                                                  | `import`                                                          | Required. The workspace path of the document holding the table.                     |
-| `changes`           | object[]? \| null                                                                                                | `check`                                                           | The change set ([terms.md](terms.md), Section 5.4).                                 |
+| Field               | Type                                                                                                             | Actions                                                           | Contract                                                                                    |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `action`            | `"find" \| "check" \| "add" \| "update" \| "rename" \| "merge" \| "split" \| "deprecate" \| "reown" \| "import"` | all                                                               | The action ([actions](#actions)).                                                           |
+| `query`             | string? \| null                                                                                                  | `find`                                                            | The text looked up ([`find`](#find)).                                                       |
+| `id`                | string? \| null                                                                                                  | `add`, `update`, `rename`, `merge`, `split`, `deprecate`, `reown` | Required. The entry the operation acts on.                                                  |
+| `label`             | string? \| null                                                                                                  | `add`, `rename`                                                   | Required. The label.                                                                        |
+| `meaning`           | string? \| null                                                                                                  | `add`, `update`                                                   | Required for `add`, optional for `update`. The meaning.                                     |
+| `owner`             | string? \| null                                                                                                  | `find`, `add`, `reown`                                            | Required for `add` and `reown`. The owner path ([terms.md, documents](terms.md#documents)). |
+| `group`             | string? \| null                                                                                                  | `find`, `add`                                                     | Required for `add`. The group.                                                              |
+| `key`               | `"shared" \| "confusable" \| "local"`? \| null                                                                   | `find`, `add`, `update`                                           | Required for `add`. The key.                                                                |
+| `status`            | `"active" \| "deprecated"`? \| null                                                                              | `find`, `update`                                                  | The status; for `update`, `active` only.                                                    |
+| `reject`            | string[]? \| null                                                                                                | `add`                                                             | The reject phrases.                                                                         |
+| `distinguish`       | string[]? \| null                                                                                                | `add`                                                             | The ids to distinguish.                                                                     |
+| `addReject`         | string[]? \| null                                                                                                | `update`                                                          | Reject phrases to add.                                                                      |
+| `removeReject`      | string[]? \| null                                                                                                | `update`                                                          | Reject phrases to remove.                                                                   |
+| `addDistinguish`    | string[]? \| null                                                                                                | `update`                                                          | Distinguish ids to add symmetrically.                                                       |
+| `removeDistinguish` | string[]? \| null                                                                                                | `update`                                                          | Distinguish ids to remove symmetrically.                                                    |
+| `forms`             | string[]? \| null                                                                                                | `add`, `rename`                                                   | The irregular forms of the label.                                                           |
+| `into`              | string[]? \| null                                                                                                | `merge`, `split`                                                  | Required. The ids merged or split into.                                                     |
+| `reason`            | `"renamed" \| "out-of-scope"`? \| null                                                                           | `deprecate`                                                       | Required. The reason.                                                                       |
+| `replacedBy`        | string[]? \| null                                                                                                | `deprecate`                                                       | The replacements.                                                                           |
+| `path`              | string? \| null                                                                                                  | `import`                                                          | Required. The workspace path of the document holding the table.                             |
+| `changes`           | object[]? \| null                                                                                                | `check`                                                           | The change set ([terms.md, change checks](terms.md#change-checks)).                         |
 
-Each item of `changes` is an object schema with `additionalProperties: false`, the required
-fields `path` (string) and `before` (string or `null`), and the optional field `from` (string or
-`null`, `null` counting as absent). The schema constrains the types of the table and of these
-items, the values of `action`, `key`, and `reason`, and the set of admitted properties, and
-nothing else. Each field other than `changes` maps to the operation parameter of the same name ([terms.md](terms.md), Section 6); `merge` passes the one id of `into` as its
-`into`.
+Each item of `changes` is an object schema with `additionalProperties: false`, the required fields
+`path` (string) and `before` (string or `null`), and the optional field `from` (string or `null`,
+`null` counting as absent). The schema constrains the types of the table and of these items, the
+values of `action`, `key`, and `reason`, and the set of admitted properties, and nothing else. Each
+field other than `changes` maps to the operation parameter of the same name ([terms.md,
+operations](terms.md#operations)); `merge` passes the one id of `into` as its `into`.
 
 ### 1.2 Validation {#validation}
 
@@ -81,15 +81,15 @@ in this order, before any file is read:
 | 5   | `merge`: `into` does not hold exactly one item                                                           | `merge takes exactly one id in into`             |
 | 6   | `find`: none of `query`, `status`, `key`, `group`, and `owner` is present                                | `action find requires query or a filter`         |
 | 7   | `update`: `status` is `deprecated`                                                                       | `update takes status active only; use deprecate` |
-| 8   | `changes`: the change set is not valid ([terms.md](terms.md), Section 5.4)                               | see below                                        |
+| 8   | `changes`: the change set is not valid ([terms.md, change checks](terms.md#change-checks))               | see below                                        |
 
-Trimming removes leading and trailing white space ([terms.md](terms.md), Section 4.1). Every
+Trimming removes leading and trailing white space ([terms.md, phrases](terms.md#phrases)). Every
 string, and every item of a list, is used trimmed, except `before`, which is used as given.
 
 For check 8, the items of `changes` are examined in order; for each item, its `path`, then its
-`from` when set, then the item as a whole, each against the conditions of
-[terms.md](terms.md), Section 5.4, in their order. The first failure gives its text, `<i>` being
-the item's position from 0:
+`from` when set, then the item as a whole, each against the conditions of [terms.md, change
+checks](terms.md#change-checks), in their order. The first failure gives its text, `<i>` being the
+item's position from 0:
 
 | Condition | Error text                                                                                |
 | --------- | ----------------------------------------------------------------------------------------- |
@@ -149,17 +149,17 @@ Each property of the parameter schema carries this `description`:
 
 ## 2. Workspace access {#workspace-access}
 
-The workspace of a call or an event is that of the workspace root ([terms.md](terms.md),
-Section 1.1) of the invoking session's working directory. Each call reads the terms file anew
-and, unless its action is `find`, lists and reads the documents anew. A call MUST be rejected,
-the first failure reported, with:
+The workspace of a call or an event is that of the workspace root ([terms.md, workspace
+root](terms.md#workspace-root)) of the invoking session's working directory. Each call reads the
+terms file anew and, unless its action is `find`, lists and reads the documents anew. A call MUST be
+rejected, the first failure reported, with:
 
-| Failure                                                                                 | Error text                                   |
-| --------------------------------------------------------------------------------------- | -------------------------------------------- |
-| The working directory has no workspace root                                             | `<cwd> is not inside a Git working tree`     |
-| Git cannot be run, or a Git command of [terms.md](terms.md), Section 1, fails otherwise | `git failed: <message>`                      |
-| The terms file exists and cannot be read                                                | `cannot read .pi/pi-dent/terms.yaml: <code>` |
-| `find` or `check`, and there is no terms file                                           | `no terms file at .pi/pi-dent/terms.yaml`    |
+| Failure                                                                                           | Error text                                   |
+| ------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| The working directory has no workspace root                                                       | `<cwd> is not inside a Git working tree`     |
+| Git cannot be run, or a Git command of [terms.md, workspace](terms.md#workspace), fails otherwise | `git failed: <message>`                      |
+| The terms file exists and cannot be read                                                          | `cannot read .pi/pi-dent/terms.yaml: <code>` |
+| `find` or `check`, and there is no terms file                                                     | `no terms file at .pi/pi-dent/terms.yaml`    |
 
 `<cwd>` is the working directory; `<message>` is the first line of what Git wrote to its error
 output, else the system's error message; `<code>` is the error code the file system reports
@@ -167,23 +167,23 @@ output, else the system's error message; `<code>` is the error code the file sys
 failure status is the first row; a Git that cannot be started is the second. A terms file whose
 path gives `ENOENT` or `ENOTDIR` is absent.
 
-For `check`, the extension MUST separately supply the external owner texts of
-[terms.md](terms.md), Section 1.2, for every active entry not left out under that
-specification's Section 2.3. Paths are resolved against the workspace root. File type is tested
-on the final path component without following a symbolic link there; symbolic links in parent
-directories are followed. The extension MUST skip missing,
-unreadable, non-regular, non-UTF-8, or U+0000-containing external owner files without an error.
+For `check`, the extension MUST separately supply the external owner texts of [terms.md,
+documents](terms.md#documents), for every active entry not left out under [terms.md,
+entries](terms.md#entries). Paths are resolved against the workspace root. File type is tested on
+the final path component without following a symbolic link there; symbolic links in parent
+directories are followed. The extension MUST skip missing, unreadable, non-regular, non-UTF-8, or
+U+0000-containing external owner files without an error.
 
-The extension MUST NOT read a file or run Git to derive a change set: `changes` is used as
-given. An operation's date is the current calendar date in the local time zone of the process. A
-refusal of an operation ([terms.md](terms.md), Section 6.1) is a tool error with the refusal
-text. Otherwise the extension MUST write the new terms file text to `.pi/pi-dent/terms.yaml`,
-creating `.pi/` and `.pi/pi-dent/` when they are absent. It MUST write the text to a new file in the
+The extension MUST NOT read a file or run Git to derive a change set: `changes` is used as given. An
+operation's date is the current calendar date in the local time zone of the process. A refusal of an
+operation ([terms.md, common rules](terms.md#common-rules)) is a tool error with the refusal text.
+Otherwise the extension MUST write the new terms file text to `.pi/pi-dent/terms.yaml`, creating
+`.pi/` and `.pi/pi-dent/` when they are absent. It MUST write the text to a new file in the
 directory of the terms file's target and rename that file over the target, so that a failed write
-leaves the previous terms file unchanged and removes the new file. It MUST NOT write any other
-file, including a `.gitignore` in `.pi/pi-dent/`; a failed write is a tool error
-`cannot write .pi/pi-dent/terms.yaml: <code>`. The target is the file a symbolic link at
-`.pi/pi-dent/terms.yaml` resolves to, else `.pi/pi-dent/terms.yaml`.
+leaves the previous terms file unchanged and removes the new file. It MUST NOT write any other file,
+including a `.gitignore` in `.pi/pi-dent/`; a failed write is a tool error `cannot write
+.pi/pi-dent/terms.yaml: <code>`. The target is the file a symbolic link at `.pi/pi-dent/terms.yaml`
+resolves to, else `.pi/pi-dent/terms.yaml`.
 
 When a call's abort signal fires while a Git command of the call runs, the extension MUST end that
 Git process; the call is then rejected as a Git failure (`git failed: <message>`).
@@ -198,7 +198,7 @@ whatever the number. `isError` is unset on every result of this section.
 
 ### 3.1 `find` {#find}
 
-`<query>` is `query` normalised ([terms.md](terms.md), Section 4.1). The filters are `status`,
+`<query>` is `query` normalised ([terms.md, phrases](terms.md#phrases)). The filters are `status`,
 `key`, `group`, and `owner`, each when present. An entry matches when each of these that is
 present holds:
 
@@ -209,7 +209,7 @@ present holds:
 - its `group`, normalised, equals `group` normalised;
 - its `owner` equals `owner`.
 
-Entries left out under [terms.md](terms.md), Section 2.3, are not searched. Matching entries are
+Entries left out under [terms.md, entries](terms.md#entries), are not searched. Matching entries are
 listed in ascending `id` order; with `query`, those whose normalised lower-case label equals the
 lower-case `<query>` come first, then the others, each part in ascending `id` order.
 
@@ -225,7 +225,7 @@ present only when its list is not empty or its field is set, indented by two spa
 3. `forms: ` and the `forms` phrases, written the same way;
 4. `distinguish: ` and each entry in the distinguish relation with it, in ascending `id`
    order, as `<id> "<label>"`, or `<id> (not an entry)` for a listed id that names no entry left
-   in under [terms.md](terms.md), Section 2.3, joined by `, `;
+   in under [terms.md, entries](terms.md#entries), joined by `, `;
 5. `replacedBy: ` and each replacement as on line 4, joined by `, `;
 6. `reason: <reason>`.
 
@@ -235,50 +235,49 @@ the matching ids in listed order.
 
 ### 3.2 `check` {#check}
 
-The text is the line `<n> findings · <d> documents · <e> entries`, then the text of each finding
-of the check of the workspace ([terms.md](terms.md), Section 5.1), in order, one per line. `<d>`
+The text is the line `<n> findings · <d> documents · <e> entries`, then the text of each finding of
+the check of the workspace ([terms.md, findings](terms.md#findings)), in order, one per line. `<d>`
 is the number of documents and `<e>` the number of items of `terms`, `0` when `terms` is not a
-sequence. `details` is
-`{ action: "check", findings: [{ path, line, column, code, message }…] }` in the same order.
+sequence. `details` is `{ action: "check", findings: [{ path, line, column, code, message }…] }` in
+the same order.
 
-With `changes`, the findings are the introduced findings of the change set ([terms.md](terms.md),
-Section 5.4), and the first line is `<n> findings introduced · <c> changes · <d> documents · <e>
-entries`, `<c>` being the number of items of `changes`. When there is at least one label
-occurrence in changed lines, the finding lines are followed by an empty line, the line
-`<u> label occurrences in changed lines; confirm each means its entry:`, `<u>` being their
-number, and for each entry with one, in ascending `id` order, the line
-`<id> "<label>": <meaning>`, label and meaning as the terms file holds them, then one line per
-label occurrence of it, in order, `  <path>:<line>:<column> "<text>"`, indented by two spaces,
-`<text>` being its normalised source text. `details` also holds
-`occurrences: [{ id, path, line, column, text }…]`, in the same order.
+With `changes`, the findings are the introduced findings of the change set ([terms.md, change
+checks](terms.md#change-checks)), and the first line is `<n> findings introduced · <c> changes · <d>
+documents · <e> entries`, `<c>` being the number of items of `changes`. When there is at least one
+label occurrence in changed lines, the finding lines are followed by an empty line, the line `<u>
+label occurrences in changed lines; confirm each means its entry:`, `<u>` being their number, and
+for each entry with one, in ascending `id` order, the line `<id> "<label>": <meaning>`, label and
+meaning as the terms file holds them, then one line per label occurrence of it, in order, `
+<path>:<line>:<column> "<text>"`, indented by two spaces, `<text>` being its normalised source text.
+`details` also holds `occurrences: [{ id, path, line, column, text }…]`, in the same order.
 
 ### 3.3 Operations {#operations}
 
 The actions `add`, `update`, `rename`, `merge`, `split`, `deprecate`, `reown`, and `import` run the
-operation of the same name ([terms.md](terms.md), Section 6, including `update` in Section 6.9).
-The text is the summary line, then ` · .pi/pi-dent/terms.yaml written`
-appended to it, then the edit list block, then, for `import`, the candidate block.
+operation of the same name ([terms.md, operations](terms.md#operations), including `update` in
+[terms.md, `update`](terms.md#update)). The text is the summary line, then ` ·
+.pi/pi-dent/terms.yaml written` appended to it, then the edit list block, then, for `import`, the
+candidate block.
 
-| Action      | Summary line                                                                                                                                  |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `add`       | `Added <id> "<label>"`                                                                                                                        |
-| `update`    | `Updated <id>`                                                                                                                                |
-| `rename`    | `Renamed <id> "<old label>" → "<label>"`                                                                                                      |
-| `merge`     | `Merged <id> into <into>`                                                                                                                     |
-| `split`     | `Split <id> into <ids>`                                                                                                                       |
-| `deprecate` | `Deprecated <id> (<reason>)`, followed by ` → <ids>` when `replacedBy` holds one or more ids                                                  |
-| `reown`     | `Moved the owner of <id> from <old owner> to <owner>`                                                                                         |
-| `import`    | `Imported <n> entries from <path>`, followed by `; key local: <ids>` when any ids were assigned `local` per [terms.md](terms.md), Section 6.8 |
+| Action      | Summary line                                                                                                                                      |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `add`       | `Added <id> "<label>"`                                                                                                                            |
+| `update`    | `Updated <id>`                                                                                                                                    |
+| `rename`    | `Renamed <id> "<old label>" → "<label>"`                                                                                                          |
+| `merge`     | `Merged <id> into <into>`                                                                                                                         |
+| `split`     | `Split <id> into <ids>`                                                                                                                           |
+| `deprecate` | `Deprecated <id> (<reason>)`, followed by ` → <ids>` when `replacedBy` holds one or more ids                                                      |
+| `reown`     | `Moved the owner of <id> from <old owner> to <owner>`                                                                                             |
+| `import`    | `Imported <n> entries from <path>`, followed by `; key local: <ids>` when any ids were assigned `local` per [terms.md, `import`](terms.md#import) |
 
-`<ids>` is the list joined by `, `; for `import` it is the local ids in ascending order.
-The edit list block is the line `No occurrences to edit.`
-when the edit list is empty; otherwise the line
+`<ids>` is the list joined by `, `; for `import` it is the local ids in ascending order. The edit
+list block is the line `No occurrences to edit.` when the edit list is empty; otherwise the line
 `<k> occurrences to edit with your edit tool; no document was changed:`, then one line per
 occurrence in edit list order: `<path>:<line>:<column> "<old>" → "<new>"`, or
 `<path>:<line>:<column> "<old>" → no suggestion, rewrite by hand` when the item has no suggested
-text. The candidate block is absent when there is no reject candidate; otherwise the line
-`<k> reject candidates; use update with addReject for specific phrases and drop ordinary words:`, then one
-line `<id>: "<item>"` per candidate in order.
+text. The candidate block is absent when there is no reject candidate; otherwise the line `<k>
+reject candidates; use update with addReject for specific phrases and drop ordinary words:`, then
+one line `<id>: "<item>"` per candidate in order.
 
 For example, an `update` of `rendered-view` with an empty edit list returns:
 
@@ -297,49 +296,46 @@ item without a suggested text; for `import` it also holds `candidates: [{ id, te
 
 The after-edit check is off for a workspace without a terms file. Otherwise it is on when the
 terms file's `settings.checkAfterEdit` is `true` and off when it is `false`; when that value is
-absent or counts as absent ([terms.md](terms.md), Section 2.2), the configuration value of
-Section 4.2 decides, and without one the check is off.
+absent or counts as absent ([terms.md, root](terms.md#root)), the configuration value of
+[configuration](#configuration) decides, and without one the check is off.
 
 ### 4.2 Configuration {#configuration}
 
 This specification contributes the root key `terms` to pi-dent's configuration file
 (pi-dent-agent `specs/config-file.md`, Section 2):
 
-| Key                    | Type              | Contract                                                           |
-| ---------------------- | ----------------- | ------------------------------------------------------------------ |
-| `terms`                | object, optional  | The settings of this extension.                                    |
-| `terms.checkAfterEdit` | boolean, optional | The user's default for the after-edit check, used per Section 4.1. |
+| Key                    | Type              | Contract                                                                                       |
+| ---------------------- | ----------------- | ---------------------------------------------------------------------------------------------- |
+| `terms`                | object, optional  | The settings of this extension.                                                                |
+| `terms.checkAfterEdit` | boolean, optional | The user's default for the after-edit check, used per [effective setting](#effective-setting). |
 
-The extension MUST read the configuration as
-pi-dent-agent `specs/config-file.md`, Sections 1, 2, 3, and 7, specify it, once per
-extension instance (one call of the extension factory), at the instance's first
-`session_start`; a layer that those sections drop is dropped without a diagnostic from this
-extension. A `terms` value that is not an object, or a `checkAfterEdit` value that is not a
-boolean, MUST produce one diagnostic and be ignored; unknown keys of `terms` follow the
-unknown-key rule (pi-dent-agent `specs/config-file.md`, Section 2). The diagnostics
-are
-`<file>: terms must be an object`, `<file>: terms.checkAfterEdit must be true or false`, and
-`<file>: terms has unknown keys <keys>`, `<keys>` being the unknown keys in ascending order
-joined by `, `, and `<file>` the owning layer's file
-(pi-dent-agent `specs/config-file.md`, Section 4). Each MUST be reported once per
-extension instance, at that `session_start`, through the host `notify` API at level `warning`
-as `pi-dent-terms: <message>`. Other diagnostics of config-file.md, Sections 1, 2, and 7 (layer read,
-parse, root, substitution) are not reported by this extension.
+The extension MUST read the configuration as pi-dent-agent `specs/config-file.md`, Sections 1, 2, 3,
+and 7, specify it, once per extension instance (one call of the extension factory), at the
+instance's first `session_start`; a layer that those sections drop is dropped without a diagnostic
+from this extension. A `terms` value that is not an object, or a `checkAfterEdit` value that is not
+a boolean, MUST produce one diagnostic and be ignored; unknown keys of `terms` follow the
+unknown-key rule (pi-dent-agent `specs/config-file.md`, Section 2). The diagnostics are `<file>:
+terms must be an object`, `<file>: terms.checkAfterEdit must be true or false`, and `<file>: terms
+has unknown keys <keys>`, `<keys>` being the unknown keys in ascending order joined by `, `, and
+`<file>` the owning layer's file (pi-dent-agent `specs/config-file.md`, Section 4). Each MUST be
+reported once per extension instance, at that `session_start`, through the host `notify` API at
+level `warning` as `pi-dent-terms: <message>`. Other diagnostics of config-file.md, Sections 1, 2,
+and 7 (layer read, parse, root, substitution) are not reported by this extension.
 
 ### 4.3 Checking a written document {#checking-a-written-document}
 
-The extension MUST handle every `tool_result` event whose tool name is `edit` or `write` and
-whose `isError` is false. Its target is the event input's `path` when it is a string, with one
-leading `@` removed and `~` or a leading `~/` standing for the user's home directory, resolved
-against the invoking session's working directory when relative. The target's directory is resolved
-through symbolic links (realpath) before its workspace path is taken. When the after-edit check is
-on, read at the event, and the target is a document of the workspace, the extension MUST run the
-prose checks of that document ([terms.md](terms.md), Section 5.3) on its current text, with the
-findings that valid suppression comments suppress left out. When at least one finding remains,
-the handler MUST return the event's content with one text block appended:
-`Terms check of <path>: <n> findings`, then the text of each finding, one per line, `<path>`
-being the target's workspace path. In every other case, a failure to run Git or read a file
-included, the handler MUST leave the result unchanged.
+The extension MUST handle every `tool_result` event whose tool name is `edit` or `write` and whose
+`isError` is false. Its target is the event input's `path` when it is a string, with one leading `@`
+removed and `~` or a leading `~/` standing for the user's home directory, resolved against the
+invoking session's working directory when relative. The target's directory is resolved through
+symbolic links (realpath) before its workspace path is taken. When the after-edit check is on, read
+at the event, and the target is a document of the workspace, the extension MUST run the prose checks
+of that document ([terms.md, prose checks](terms.md#prose-checks)) on its current text, with the
+findings that valid suppression comments suppress left out. When at least one finding remains, the
+handler MUST return the event's content with one text block appended: `Terms check of <path>: <n>
+findings`, then the text of each finding, one per line, `<path>` being the target's workspace path.
+In every other case, a failure to run Git or read a file included, the handler MUST leave the result
+unchanged.
 
 ## 5. Normative references {#normative-references}
 
@@ -366,8 +362,8 @@ included, the handler MUST leave the result unchanged.
   locate it, but the host's `edit` needs enough surrounding text to be unique.
 - A `git rev-parse --show-toplevel` failure for another reason, such as dubious ownership or a
   corrupt repository, is reported as `<cwd> is not inside a Git working tree`.
-- A symbolic link at `.pi/pi-dent/terms.yaml`, at `.pi/`, or at `.pi/pi-dent/` is followed when the terms
-  file is written, so the write can land outside the workspace.
+- A symbolic link at `.pi/pi-dent/terms.yaml`, at `.pi/`, or at `.pi/pi-dent/` is followed when the
+  terms file is written, so the write can land outside the workspace.
 - `.pi/pi-dent/` may hold a `.gitignore` written by the pi-dent desktop app (pi-dent-app), meant to
   ignore only that app's index files; whether the terms file is committable depends on it. A
   workspace whose own `.gitignore` ignores `.pi/` leaves the terms file untracked.

@@ -1,6 +1,7 @@
 /**
  * The terms file (specs/terms.md): parsing of its bytes into a typed model with YAML node
- * positions (Sections 2.1–2.4, and the T001 part of 5.2), and the canonical writer (Section 2.5).
+ * positions (specs/terms.md#terms-file, and the T001 part of specs/terms.md#file-checks), and the
+ * canonical writer (specs/terms.md#canonical-form).
  */
 
 import {
@@ -18,10 +19,10 @@ import {
 } from "yaml";
 import { compareFindings, compareUtf16, normalise, quote, type Finding } from "./text.ts";
 
-/** The workspace path of the terms file (Section 2.1). */
+/** The workspace path of the terms file (specs/terms.md#location-and-syntax). */
 export const TERMS_PATH = ".pi/pi-dent/terms.yaml";
 
-/** A line and a column, both counted from 1; the column in UTF-16 code units (Section 1.2). */
+/** A line and a column, both counted from 1; the column in UTF-16 code units (specs/terms.md#documents). */
 export interface Position {
   readonly line: number;
   readonly column: number;
@@ -32,7 +33,7 @@ export type Status = "active" | "deprecated";
 export type Reason = "merged" | "split" | "renamed" | "out-of-scope";
 export type Op = "add" | "update" | "import" | "rename" | "merge" | "split" | "deprecate" | "reown";
 
-/** A history item (Section 2.4), one variant per operand set. */
+/** A history item (specs/terms.md#history-items), one variant per operand set. */
 export type HistoryItem =
   | { date: string; op: "add" }
   | { date: string; op: "update" }
@@ -49,12 +50,12 @@ export type HistoryItem =
   | { date: string; op: "deprecate"; from: string }
   | { date: string; op: "reown"; from: string; to: string };
 
-/** The file-level settings (Section 2.2). */
+/** The file-level settings (specs/terms.md#root). */
 export interface Settings {
   checkAfterEdit?: boolean;
 }
 
-/** An entry (Section 2.3). An absent list is an empty list. */
+/** An entry (specs/terms.md#entries). An absent list is an empty list. */
 export interface Entry {
   id: string;
   label: string;
@@ -71,7 +72,7 @@ export interface Entry {
   history: HistoryItem[];
 }
 
-/** An entry that is not left out (Section 2.3), with its place in the `terms` sequence. */
+/** An entry that is not left out (specs/terms.md#entries), with its place in the `terms` sequence. */
 export interface EntryRecord {
   readonly index: number;
   /** The value path of the entry, `terms[<index>]`. */
@@ -79,7 +80,7 @@ export interface EntryRecord {
   readonly entry: Entry;
 }
 
-/** A T001 finding; `valuePath` is its `<value path>` as Section 5.2 writes it. */
+/** A T001 finding; `valuePath` is its `<value path>` as specs/terms.md#file-checks writes it. */
 export interface T001Finding extends Finding {
   readonly valuePath: string;
 }
@@ -115,7 +116,7 @@ export interface TermsModel {
 
 const KEY_VALUES: readonly Key[] = ["shared", "confusable", "local"];
 const STATUS_VALUES: readonly Status[] = ["active", "deprecated"];
-/** The one value of the `status` operand of an `update` history item (Section 2.4). */
+/** The one value of the `status` operand of an `update` history item (specs/terms.md#history-items). */
 const OLD_STATUS_VALUES: readonly "deprecated"[] = ["deprecated"];
 const REASON_VALUES: readonly Reason[] = ["merged", "split", "renamed", "out-of-scope"];
 const OP_VALUES: readonly Op[] = [
@@ -258,14 +259,14 @@ function escapeUnprintable(s: string): string {
   return out;
 }
 
-/** Whether the escaped text holds `\"` and no other backslash (Section 2.5, rule 6). */
+/** Whether the escaped text holds `\"` and no other backslash (specs/terms.md#canonical-form, rule 6). */
 function onlyQuoteEscapes(escaped: string): boolean {
   const backslashes = escaped.split("\\").length - 1;
   const quotes = escaped.split('\\"').length - 1;
   return quotes > 0 && backslashes === quotes;
 }
 
-/** A string as the canonical form writes it (Section 2.5, rule 6). */
+/** A string as the canonical form writes it (specs/terms.md#canonical-form, rule 6). */
 function scalar(s: string): string {
   if (PLAIN_RE.test(s) && typeof parse(s, { schema: "core" }) === "string") {
     return s;
@@ -284,7 +285,7 @@ function listLines(out: string[], field: string, items: readonly string[]): void
   }
 }
 
-/** A history item as a block mapping (Section 2.5, rule 5); no flow collection is written. */
+/** A history item as a block mapping (specs/terms.md#canonical-form, rule 5); no flow collection is written. */
 function historyLines(item: HistoryItem): string[] {
   const out = [`      - date: ${scalar(item.date)}`, `        op: ${scalar(item.op)}`];
   const add = (name: string, value: string): void => {
@@ -371,7 +372,7 @@ function entryLines(entry: Entry): string[] {
 }
 
 /**
- * The canonical form of the terms file (Section 2.5): entries are written in the order given.
+ * The canonical form of the terms file (specs/terms.md#canonical-form): entries are written in the order given.
  */
 export function writeTermsFile(model: TermsModel): string {
   const lines: string[] = [];
@@ -400,7 +401,7 @@ interface Problem {
   /** The value path, `""` for the root, or `null` for `(file)`. */
   readonly path: string | null;
   readonly reason: string;
-  /** Unknown-key problems do not leave their entry out (Section 2.3). */
+  /** Unknown-key problems do not leave their entry out (specs/terms.md#entries). */
   readonly unknownKeys: boolean;
   readonly pos: Position | undefined;
 }
@@ -462,7 +463,7 @@ function propsStart(src: string, start: number): number {
 }
 
 /**
- * The offset a value's finding is placed at (Section 5.2): an alias at its own `*`, a node with an
+ * The offset a value's finding is placed at (specs/terms.md#file-checks): an alias at its own `*`, a node with an
  * anchor or a tag at the start of its properties, and any other node at its start.
  */
 function positionOffset(ctx: Ctx, node: unknown): number | undefined {
@@ -570,14 +571,14 @@ function isUnder(path: string, entryPath: string): boolean {
   return path === entryPath || path.startsWith(`${entryPath}.`) || path.startsWith(`${entryPath}[`);
 }
 
-/** True when a T001 finding that is not for unknown keys is at or under the entry (Section 2.3). */
+/** True when a T001 finding that is not for unknown keys is at or under the entry (specs/terms.md#entries). */
 function isLeftOut(ctx: Ctx, entryPath: string): boolean {
   return ctx.problems.some(
     (problem) => !problem.unknownKeys && problem.path !== null && isUnder(problem.path, entryPath),
   );
 }
 
-/** The `update` history item with the operands it holds (Section 2.4). */
+/** The `update` history item with the operands it holds (specs/terms.md#history-items). */
 function updateHistoryItem(
   date: string,
   meaning: string | undefined,
@@ -835,7 +836,7 @@ function readEntry(ctx: Ctx, path: string, map: YAMLMap): Entry | undefined {
   };
 }
 
-/** The string `id` of an entry mapping, or undefined when it has none (Section 2.3). */
+/** The string `id` of an entry mapping, or undefined when it has none (specs/terms.md#entries). */
 function stringIdOf(ctx: Ctx, map: YAMLMap): string | undefined {
   const idField = fieldsOf(map).find((field) => field.name === "id");
   const value = idField === undefined ? undefined : scalarValue(ctx, idField.value);
@@ -902,7 +903,7 @@ function finish(
   };
 }
 
-/** The result of a failure that leaves no settings and no entries (Section 2.1). */
+/** The result of a failure that leaves no settings and no entries (specs/terms.md#location-and-syntax). */
 function fileFailure(reason: string, pos?: Position): TermsFile {
   const problem: Problem = { path: null, reason, unknownKeys: false, pos };
   return {
@@ -922,7 +923,8 @@ function parserMessage(message: string): string {
 }
 
 /**
- * Parses the terms file bytes (specs/terms.md, Sections 2.1–2.4 and the T001 part of 5.2).
+ * Parses the terms file bytes (specs/terms.md#terms-file and the T001 part of
+ * specs/terms.md#file-checks).
  */
 export function parseTermsFile(bytes: Uint8Array): TermsFile {
   let text: string;

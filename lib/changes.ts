@@ -1,5 +1,5 @@
 /**
- * Change checks (specs/terms.md, Section 5.4): the validation of a change set, the base workspace,
+ * Change checks (specs/terms.md#change-checks): the validation of a change set, the base workspace,
  * the line pairing, the introduced findings, and the label occurrences in changed lines.
  *
  * The functions are pure: the change set is supplied by the caller, and the library reads no
@@ -16,7 +16,7 @@ import {
 import { TERMS_PATH, parseTermsFile } from "./terms-file.ts";
 import { compareUtf16, normalise, quote } from "./text.ts";
 
-/** A change of a change set (specs/terms.md, Section 5.4). */
+/** A change of a change set (specs/terms.md#change-checks). */
 export interface Change {
   /** The changed file's path in the workspace. */
   readonly path: string;
@@ -26,7 +26,7 @@ export interface Change {
   readonly from?: string | undefined;
 }
 
-/** A label occurrence in a changed line (specs/terms.md, Section 5.4). */
+/** A label occurrence in a changed line (specs/terms.md#change-checks). */
 export interface LabelOccurrence {
   readonly id: string;
   readonly label: string;
@@ -34,7 +34,7 @@ export interface LabelOccurrence {
   readonly path: string;
   readonly line: number;
   readonly column: number;
-  /** The occurrence's source text, normalised (Section 4.1). */
+  /** The occurrence's source text, normalised (specs/terms.md#phrases). */
   readonly text: string;
 }
 
@@ -50,9 +50,9 @@ const UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const LINE_ENDING = /\r\n|\r|\n/;
 
 // ---------------------------------------------------------------------------------------------
-// Validation (specs/terms-tool.md, Section 1.2)
+// Validation (specs/terms-tool.md#validation)
 
-/** True when `path` is a workspace path (Section 1.1). */
+/** True when `path` is a workspace path (specs/terms.md#workspace-root). */
 function isWorkspacePath(path: string): boolean {
   if (path === "") {
     return false;
@@ -60,7 +60,7 @@ function isWorkspacePath(path: string): boolean {
   return path.split("/").every((segment) => segment !== "" && segment !== "." && segment !== "..");
 }
 
-/** True when a `path` or `from` meets condition 1 of Section 5.4. */
+/** True when a `path` or `from` meets condition 1 of specs/terms.md#change-checks. */
 function isChangePath(path: string): boolean {
   return path === TERMS_PATH || (path.endsWith(".md") && isWorkspacePath(path));
 }
@@ -82,14 +82,14 @@ function hasLoneSurrogate(text: string): boolean {
   return false;
 }
 
-/** A change's base path: its `from`, else its `path` (Section 5.4). */
+/** A change's base path: its `from`, else its `path` (specs/terms.md#change-checks). */
 function basePathOf(change: Change): string {
   return change.from ?? change.path;
 }
 
 /**
- * The error text of the first failing check of specs/terms-tool.md, Section 1.2, for a change set,
- * or `undefined` when the change set is valid (Section 5.4). Items are examined in order; for each,
+ * The error text of the first failing check of specs/terms-tool.md#validation, for a change set,
+ * or `undefined` when the change set is valid (specs/terms.md#change-checks). Items are examined in order; for each,
  * its `path`, then its `from` when set, then the item as a whole.
  */
 export function validateChanges(changes: readonly Change[]): string | undefined {
@@ -126,7 +126,7 @@ export function validateChanges(changes: readonly Change[]): string | undefined 
 }
 
 // ---------------------------------------------------------------------------------------------
-// Change check (specs/terms.md, Section 5.4)
+// Change check (specs/terms.md#change-checks)
 
 /** One line number of a base text paired with one of a current text; both counted from 1. */
 interface Pair {
@@ -154,7 +154,7 @@ interface ChangeAnalysis {
   readonly changed: ReadonlySet<number>;
 }
 
-/** The base workspace of a change set (Section 5.4). */
+/** The base workspace of a change set (specs/terms.md#change-checks). */
 interface BaseWorkspace {
   readonly termsBytes: Uint8Array | undefined;
   readonly documents: ReadonlyMap<string, string>;
@@ -177,7 +177,7 @@ function decodeText(bytes: Uint8Array | undefined): string {
   }
 }
 
-/** The lines of a text (Section 5.4): its parts between line endings, without a trailing empty one. */
+/** The lines of a text (specs/terms.md#change-checks): its parts between line endings, without a trailing empty one. */
 function linesOf(text: string): string[] {
   const parts = text.split(LINE_ENDING);
   if (parts.at(-1) === "") {
@@ -187,7 +187,7 @@ function linesOf(text: string): string[] {
 }
 
 /**
- * The line pairing of a change (Section 5.4): a longest list of equal-line pairs, ascending in both
+ * The line pairing of a change (specs/terms.md#change-checks): a longest list of equal-line pairs, ascending in both
  * numbers, the smallest sequence `i1, j1, i2, j2, …` among the longest.
  */
 function linePairing(base: readonly string[], current: readonly string[]): Pair[] {
@@ -234,7 +234,7 @@ function linePairing(base: readonly string[], current: readonly string[]): Pair[
   return pairs;
 }
 
-/** The base workspace of a change set (Section 5.4): each change undone. */
+/** The base workspace of a change set (specs/terms.md#change-checks): each change undone. */
 function baseWorkspace(
   termsBytes: Uint8Array,
   documents: ReadonlyMap<string, string>,
@@ -289,7 +289,7 @@ function analyseChange(
 }
 
 /**
- * The base lines of a finding of a change's file (Section 5.4): the base line of its pair, else the
+ * The base lines of a finding of a change's file (specs/terms.md#change-checks): the base line of its pair, else the
  * lines of the base region that corresponds to the region holding its line. The last region of the
  * base text also holds every line number past its last line.
  */
@@ -344,7 +344,7 @@ function countBase(
   return count;
 }
 
-/** Orders label occurrences by id, then path, line, and column (Section 5.4). */
+/** Orders label occurrences by id, then path, line, and column (specs/terms.md#change-checks). */
 function compareOccurrences(a: LabelOccurrence, b: LabelOccurrence): number {
   return (
     compareUtf16(a.id, b.id) ||
@@ -354,7 +354,7 @@ function compareOccurrences(a: LabelOccurrence, b: LabelOccurrence): number {
   );
 }
 
-/** The label occurrences in changed lines (Section 5.4). */
+/** The label occurrences in changed lines (specs/terms.md#change-checks). */
 function labelOccurrences(
   analyses: readonly ChangeAnalysis[],
   termsBytes: Uint8Array,
@@ -399,7 +399,7 @@ function labelOccurrences(
 }
 
 /**
- * The check of a workspace with a change set (specs/terms.md, Section 5.4): the introduced findings
+ * The check of a workspace with a change set (specs/terms.md#change-checks): the introduced findings
  * and the label occurrences in changed lines. The change set MUST be valid (see `validateChanges`).
  */
 export function checkChanges(

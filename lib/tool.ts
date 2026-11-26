@@ -1,7 +1,9 @@
 /**
- * The `Terms` tool (specs/terms-tool.md, Sections 1 to 3): its parameter schema (1.1), its
- * model-facing texts (1.3), the validation of a call (1.2), and its actions over the terms file
- * (2 and 3).
+ * The `Terms` tool (specs/terms-tool.md): its parameter schema
+ * (specs/terms-tool.md#parameter-schema), its model-facing texts
+ * (specs/terms-tool.md#model-facing-texts), the validation of a call
+ * (specs/terms-tool.md#validation), and its actions over the terms file
+ * (specs/terms-tool.md#workspace-access and specs/terms-tool.md#actions).
  *
  * `runTerms` is the core. It takes the workspace access and the date as dependencies, so it needs
  * neither a host nor a clock; `createTermsTool` registers it with the host.
@@ -32,13 +34,13 @@ import { compareUtf16, findingText, normalise, quote } from "./text.ts";
 import { TermsError, type WorkspaceAccess } from "./workspace.ts";
 
 // ---------------------------------------------------------------------------
-// Schema (Section 1.1) and model-facing texts (Section 1.3)
+// Schema (specs/terms-tool.md#parameter-schema) and model-facing texts (specs/terms-tool.md#model-facing-texts)
 // ---------------------------------------------------------------------------
 
-/** The model-facing `description` of the tool (Section 1.3). */
+/** The model-facing `description` of the tool (specs/terms-tool.md#model-facing-texts). */
 export const TERMS_DESCRIPTION = `Manage this workspace's thesaurus in .pi/pi-dent/terms.yaml, one preferred label per concept and no synonyms, and check the workspace's Markdown documents against it. find looks entries up by id, label, reject phrase, form, or meaning, optionally filtered by status, key, group, or owner (a filter alone lists every entry it admits), and lists each match with its meaning, status, owner, and related entries; use it to learn what a term means and before writing a domain term you are unsure of. check reports findings for the terms file and for every Markdown document not ignored by git; with changes, each the changed file's path, its text before the change (null when new), and from when moved, it reports only the findings the changes introduced and lists label occurrences on changed lines, to confirm each means its entry; list every file you changed, .pi/pi-dent/terms.yaml included after an operation, and keep each before text the same across checks. add, update, rename, merge, split, deprecate, and reown change the terms file and record the change in each changed entry's history; ids are never removed. update changes an active entry's key, meaning, reject phrases, or symmetric distinguish relations, recording a replaced meaning in history, and with status active returns a deprecated entry to active; give at least one effective change. local entries are used only by their owner. An entire normalised code span matching an active label or form, or its capitalised variant, counts as a use, never an occurrence to rewrite. Owners can be workspace-relative paths with leading ../ for external files. import fills an empty terms file from a Markdown table with the columns Term, Meaning, Owner, and Avoid or distinguish. No action edits a document: the result lists the occurrences to rewrite, with a suggested text where there is one; apply them with your edit tool. To keep one occurrence on purpose, put <!-- terms-ignore P001: reason --> (or P002) on its line or as a standalone comment before it; a standalone comment targets the first nonblank line after its block.`;
 
-/** The model-facing `promptSnippet` of the tool (Section 1.3). */
+/** The model-facing `promptSnippet` of the tool (specs/terms-tool.md#model-facing-texts). */
 export const TERMS_PROMPT_SNIPPET = "Look up, check, and change the workspace's thesaurus of terms";
 
 const ACTION_DESCRIPTION =
@@ -80,7 +82,7 @@ const optionalString = (description: string) =>
 const optionalStrings = (description: string) =>
   Type.Optional(Type.Union([Type.Array(Type.String()), Type.Null()], { description }));
 
-/** The parameter schema of the tool (Section 1.1). */
+/** The parameter schema of the tool (specs/terms-tool.md#parameter-schema). */
 export const TermsSchema = Type.Object(
   {
     action: Type.Union(
@@ -159,10 +161,10 @@ export type TermsParams = Static<typeof TermsSchema>;
 
 export type Action = TermsParams["action"];
 
-/** The operations of Section 3.3, the actions that change the terms file. */
+/** The operations of specs/terms-tool.md#operations, the actions that change the terms file. */
 export type OperationAction = Exclude<Action, "find" | "check">;
 
-/** The parameter fields, in the table order of Section 1.1. */
+/** The parameter fields, in the table order of specs/terms-tool.md#parameter-schema. */
 type Field =
   | "query"
   | "id"
@@ -230,7 +232,7 @@ const LIST_FIELDS = [
   "replacedBy",
 ] as const;
 
-/** The fields each action accepts (Section 1.1). */
+/** The fields each action accepts (specs/terms-tool.md#parameter-schema). */
 const ACCEPTS: Record<Action, readonly Field[]> = {
   find: ["query", "status", "key", "group", "owner"],
   check: ["changes"],
@@ -253,7 +255,7 @@ const ACCEPTS: Record<Action, readonly Field[]> = {
   import: ["path"],
 };
 
-/** The fields each action requires (Section 1.1). */
+/** The fields each action requires (specs/terms-tool.md#parameter-schema). */
 const REQUIRED: Record<Action, readonly Field[]> = {
   find: [],
   check: [],
@@ -268,7 +270,7 @@ const REQUIRED: Record<Action, readonly Field[]> = {
 };
 
 // ---------------------------------------------------------------------------
-// Arguments and validation (Section 1.2)
+// Arguments and validation (specs/terms-tool.md#validation)
 // ---------------------------------------------------------------------------
 
 /** A call's arguments with null counted as absent and strings other than `before` trimmed. */
@@ -296,7 +298,7 @@ interface Args {
   readonly changes?: readonly Change[] | undefined;
 }
 
-/** Removes leading and trailing white space (specs/terms.md, Section 4.1). */
+/** Removes leading and trailing white space (specs/terms.md#phrases). */
 function trimmed(value: string): string {
   return value.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "");
 }
@@ -316,7 +318,10 @@ function list(value: readonly string[] | null | undefined): string[] | undefined
   return present === undefined ? undefined : present.map((item) => trimmed(item));
 }
 
-/** Nulls made absent and strings other than `before` trimmed (Sections 1.1 and 1.2). */
+/**
+ * Nulls made absent and strings other than `before` trimmed (specs/terms-tool.md#parameter-schema
+ * and specs/terms-tool.md#validation).
+ */
 export function cleanArgs(params: TermsParams): Args {
   return {
     action: params.action,
@@ -347,7 +352,7 @@ export function cleanArgs(params: TermsParams): Args {
   };
 }
 
-/** The error text of the first failing check of Section 1.2, or `undefined` when none fails. */
+/** The error text of the first failing check of specs/terms-tool.md#validation, or `undefined` when none fails. */
 export function validate(args: Args): string | undefined {
   const { action } = args;
   for (const field of FIELDS) {
@@ -395,10 +400,10 @@ function need<T>(value: T | undefined): T {
 }
 
 // ---------------------------------------------------------------------------
-// Outcomes and details (Section 3)
+// Outcomes and details (specs/terms-tool.md#actions)
 // ---------------------------------------------------------------------------
 
-/** The details of a finding in `check` (Section 3.2). */
+/** The details of a finding in `check` (specs/terms-tool.md#check). */
 export interface FindingDetail {
   readonly path: string;
   readonly line: number;
@@ -407,7 +412,7 @@ export interface FindingDetail {
   readonly message: string;
 }
 
-/** The details of an edit list item (Section 3.3). */
+/** The details of an edit list item (specs/terms-tool.md#operations). */
 export interface EditDetail {
   readonly path: string;
   readonly line: number;
@@ -416,7 +421,7 @@ export interface EditDetail {
   readonly new: string | null;
 }
 
-/** The details of a result (Section 3). */
+/** The details of a result (specs/terms-tool.md#actions). */
 export type TermsDetails =
   | { readonly action: "find"; readonly ids: readonly string[] }
   | {
@@ -439,14 +444,14 @@ export type TermsOutcome =
   | { readonly isError: true; readonly text: string }
   | { readonly isError: false; readonly text: string; readonly details: TermsDetails };
 
-/** The inputs of a call beyond its parameters (Section 2). */
+/** The inputs of a call beyond its parameters (specs/terms-tool.md#workspace-access). */
 export interface TermsDependencies {
   /** The invoking session's working directory. */
   readonly cwd: string;
   readonly io: WorkspaceAccess;
   /** The current calendar date in the local time zone, `YYYY-MM-DD`. */
   readonly today: () => string;
-  /** The call's abort signal; a Git command it fires while running ends the call (Section 2). */
+  /** The call's abort signal; a Git command it fires while running ends the call (specs/terms-tool.md#workspace-access). */
   readonly signal?: AbortSignal | undefined;
 }
 
@@ -460,7 +465,7 @@ function success(lines: readonly string[], details: TermsDetails): TermsOutcome 
   return { isError: false, text: lines.join("\n"), details };
 }
 
-/** A call's outcome as the host's tool result (Section 1). */
+/** A call's outcome as the host's tool result (specs/terms-tool.md#package-and-registration). */
 export function toToolResult(outcome: TermsOutcome): AgentToolResult<TermsDetails | undefined> {
   if (outcome.isError) {
     return { content: [{ type: "text", text: outcome.text }], details: undefined, isError: true };
@@ -469,10 +474,13 @@ export function toToolResult(outcome: TermsOutcome): AgentToolResult<TermsDetail
 }
 
 // ---------------------------------------------------------------------------
-// Core (Sections 2 and 3)
+// Core (specs/terms-tool.md#workspace-access and specs/terms-tool.md#actions)
 // ---------------------------------------------------------------------------
 
-/** Runs a call (Sections 1.2, 2, and 3): validation first, then the workspace and the action. */
+/**
+ * Runs a call (specs/terms-tool.md#validation, specs/terms-tool.md#workspace-access, and
+ * specs/terms-tool.md#actions): validation first, then the workspace and the action.
+ */
 export async function runTerms(
   params: TermsParams,
   dependencies: TermsDependencies,
@@ -506,7 +514,7 @@ async function perform(args: Args, dependencies: TermsDependencies): Promise<Ter
   return operate(args, args.action, root, bytes, documents, dependencies);
 }
 
-// --- find (Section 3.1) ----------------------------------------------------
+// --- find (specs/terms-tool.md#find) ----------------------------------------------------
 
 function find(args: Args, terms: TermsFile): TermsOutcome {
   const query = args.query === undefined ? undefined : normalise(args.query);
@@ -533,7 +541,7 @@ function find(args: Args, terms: TermsFile): TermsOutcome {
   return success(lines, { action: "find", ids: ordered.map((entry) => entry.id) });
 }
 
-/** True when every condition of Section 3.1 that is present holds for an entry. */
+/** True when every condition of specs/terms-tool.md#find that is present holds for an entry. */
 function matches(
   entry: Entry,
   args: Args,
@@ -548,7 +556,7 @@ function matches(
   return true;
 }
 
-/** The matches with the label-equal ones first, each part in ascending id order (Section 3.1). */
+/** The matches with the label-equal ones first, each part in ascending id order (specs/terms-tool.md#find). */
 function labelFirst(entries: readonly Entry[], query: string): Entry[] {
   const needle = query.toLowerCase();
   const isExact = (entry: Entry): boolean => normalise(entry.label).toLowerCase() === needle;
@@ -558,7 +566,7 @@ function labelFirst(entries: readonly Entry[], query: string): Entry[] {
   ];
 }
 
-/** `<search>`: the present parts joined by `, `, in the order of Section 3.1. */
+/** `<search>`: the present parts joined by `, `, in the order of specs/terms-tool.md#find. */
 function searchText(args: Args, query: string | undefined, group: string | undefined): string {
   const parts: string[] = [];
   if (query !== undefined) parts.push(quote(query));
@@ -573,19 +581,19 @@ function byIdOrder(a: Entry, b: Entry): number {
   return compareUtf16(a.id, b.id);
 }
 
-/** True when `<query>`, lower-cased, is a substring of one of an entry's texts (Section 3.1). */
+/** True when `<query>`, lower-cased, is a substring of one of an entry's texts (specs/terms-tool.md#find). */
 function searched(entry: Entry, needle: string): boolean {
   return searchTexts(entry).some((text) => text.includes(needle));
 }
 
-/** The texts an entry is searched by: id, label, meaning, reject and form phrases (Section 3.1). */
+/** The texts an entry is searched by: id, label, meaning, reject and form phrases (specs/terms-tool.md#find). */
 function searchTexts(entry: Entry): string[] {
   return [entry.id, entry.label, entry.meaning, ...entry.reject, ...entry.forms].map((item) =>
     normalise(item).toLowerCase(),
   );
 }
 
-/** The lines of one matching entry: its header, then its indented details (Section 3.1). */
+/** The lines of one matching entry: its header, then its indented details (specs/terms-tool.md#find). */
 function entryLines(entry: Entry, terms: TermsFile, byId: ReadonlyMap<string, Entry>): string[] {
   const reference = (id: string): string => {
     const target = byId.get(id);
@@ -612,7 +620,7 @@ function entryLines(entry: Entry, terms: TermsFile, byId: ReadonlyMap<string, En
   return lines;
 }
 
-/** The ids in the `distinguish` relation with an entry, in ascending order (Section 2.3). */
+/** The ids in the `distinguish` relation with an entry, in ascending order (specs/terms.md#entries). */
 function distinguishIds(entry: Entry, records: readonly EntryRecord[]): string[] {
   const ids = new Set<string>(entry.distinguish);
   for (const record of records) {
@@ -621,7 +629,7 @@ function distinguishIds(entry: Entry, records: readonly EntryRecord[]): string[]
   return [...ids].toSorted(compareUtf16);
 }
 
-// --- check (Section 3.2) ---------------------------------------------------
+// --- check (specs/terms-tool.md#check) ---------------------------------------------------
 
 function check(
   bytes: Uint8Array,
@@ -675,9 +683,9 @@ function check(
   });
 }
 
-// --- operations (Section 3.3) ----------------------------------------------
+// --- operations (specs/terms-tool.md#operations) ----------------------------------------------
 
-/** The operation parameters of a validated call (Sections 6.2 to 6.8). */
+/** The operation parameters of a validated call (specs/terms.md#operations). */
 function toOperation(args: Args): OperationParams {
   switch (args.action) {
     case "add":
@@ -788,7 +796,7 @@ function editDetail(edit: Edit): EditDetail {
   };
 }
 
-/** The summary line of an operation (Section 3.3). */
+/** The summary line of an operation (specs/terms-tool.md#operations). */
 function summaryLine(args: Args, summary: OperationSummary): string {
   switch (summary.op) {
     case "add":
@@ -823,7 +831,7 @@ function summaryOld(summary: OperationSummary): string {
   throw new Error("the summary carries no old value");
 }
 
-/** The edit list block (Section 3.3). */
+/** The edit list block (specs/terms-tool.md#operations). */
 function editLines(edits: readonly Edit[]): string[] {
   if (edits.length === 0) return ["No occurrences to edit."];
   return [
@@ -835,7 +843,7 @@ function editLines(edits: readonly Edit[]): string[] {
   ];
 }
 
-/** The reject candidate block of an import, absent when there is none (Section 3.3). */
+/** The reject candidate block of an import, absent when there is none (specs/terms-tool.md#operations). */
 function candidateLines(candidates: readonly RejectCandidate[]): string[] {
   if (candidates.length === 0) return [];
   return [
@@ -848,14 +856,14 @@ function candidateLines(candidates: readonly RejectCandidate[]): string[] {
 // Registration
 // ---------------------------------------------------------------------------
 
-/** The local calendar date of a point in time, `YYYY-MM-DD` (Section 2). */
+/** The local calendar date of a point in time, `YYYY-MM-DD` (specs/terms-tool.md#workspace-access). */
 export function localDate(now: Date): string {
   const month = String(now.getMonth() + 1).padStart(2, "0");
   const day = String(now.getDate()).padStart(2, "0");
   return `${now.getFullYear()}-${month}-${day}`;
 }
 
-/** The `Terms` tool definition (Section 1), over the given workspace access. */
+/** The `Terms` tool definition (specs/terms-tool.md#package-and-registration), over the given workspace access. */
 export function createTermsTool(
   io: WorkspaceAccess,
   today: () => string = () => localDate(new Date()),

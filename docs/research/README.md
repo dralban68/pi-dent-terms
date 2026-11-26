@@ -31,10 +31,10 @@ taken from the terms files of five repositories.
 4. **Most occurrences are easy.** In 12 of 16 pairs every occurrence has the same answer. One
    call per pair, on the item nearest the pair's embedding centre, scores 0.927 with 8% of the
    calls. The cost is in pairs whose occurrences mix both senses.
-5. **Cost tracks change, not corpus.** A check against a change set
-   ([terms.md](../../specs/terms.md), Section 5.4) lists only the label occurrences in changed
-   lines. Judging those, and caching each verdict by entry and normalised line text, keeps LLM
-   cost in proportion to the size of an edit. That beats any triage of the whole corpus.
+5. **Cost tracks change, not corpus.** A check against a change set ([terms.md, change
+   checks](../../specs/terms.md#change-checks)) lists only the label occurrences in changed lines.
+   Judging those, and caching each verdict by entry and normalised line text, keeps LLM cost in
+   proportion to the size of an edit. That beats any triage of the whole corpus.
 
 ## Consequences for the design
 

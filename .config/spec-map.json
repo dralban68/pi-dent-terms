@@ -1,0 +1,4 @@
+{
+  "externalSpecs": { "config-file.md": "a spec of pi-dent-agent" },
+  "skip": ["docs/research/jev-term-sense/items.json"]
+}

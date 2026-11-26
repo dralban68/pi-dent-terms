@@ -1,5 +1,5 @@
 /**
- * Operations on the terms file (specs/terms.md, Section 6): each takes the terms file's bytes, the
+ * Operations on the terms file (specs/terms.md#operations): each takes the terms file's bytes, the
  * documents, the date, and its parameters, and gives a refusal or the new file text with its edit
  * list. Pure: no I/O and no clock.
  */
@@ -26,7 +26,7 @@ import { compareUtf16, findingText, normalise, quote, trimWhiteSpace } from "./t
 
 export type { RejectCandidate } from "./import.ts";
 
-/** The parameters of each operation (Sections 6.2 to 6.8). Optional lists may be omitted. */
+/** The parameters of each operation (specs/terms.md#operations). Optional lists may be omitted. */
 export interface AddParams {
   readonly op: "add";
   readonly id: string;
@@ -34,7 +34,7 @@ export interface AddParams {
   readonly meaning: string;
   readonly owner: string;
   readonly group: string;
-  /** One of `shared` and `confusable`, normalised (Section 6.1). */
+  /** One of `shared` and `confusable`, normalised (specs/terms.md#common-rules). */
   readonly key: string;
   readonly reject?: readonly string[] | undefined;
   readonly distinguish?: readonly string[] | undefined;
@@ -44,7 +44,7 @@ export interface AddParams {
 export interface UpdateParams {
   readonly op: "update";
   readonly id: string;
-  /** The one value `active`, normalised (Section 6.1); returns a deprecated entry to active. */
+  /** The one value `active`, normalised (specs/terms.md#common-rules); returns a deprecated entry to active. */
   readonly status?: string | undefined;
   readonly key?: string | undefined;
   readonly meaning?: string | undefined;
@@ -76,7 +76,7 @@ export interface SplitParams {
 export interface DeprecateParams {
   readonly op: "deprecate";
   readonly id: string;
-  /** One of `renamed` and `out-of-scope`, normalised (Section 6.1). */
+  /** One of `renamed` and `out-of-scope`, normalised (specs/terms.md#common-rules). */
   readonly reason: string;
   readonly replacedBy?: readonly string[] | undefined;
 }
@@ -112,7 +112,7 @@ export interface OperationInput {
   readonly op: OperationParams;
 }
 
-/** One suggested change of an occurrence (Section 6.1); `new` is null when none is suggested. */
+/** One suggested change of an occurrence (specs/terms.md#common-rules); `new` is null when none is suggested. */
 export interface Edit {
   readonly path: string;
   readonly line: number;
@@ -132,7 +132,7 @@ export type OperationResult =
   | { readonly ok: false; readonly refusal: string }
   | {
       readonly ok: true;
-      /** The new terms file text in canonical form (Section 2.5). */
+      /** The new terms file text in canonical form (specs/terms.md#canonical-form). */
       readonly text: string;
       readonly edits: readonly Edit[];
       /** The reject candidates of an `import`; empty for other operations. */
@@ -140,7 +140,7 @@ export type OperationResult =
       readonly summary: OperationSummary;
     };
 
-/** The planned change of an operation that passed its refusals (Sections 6.2 to 6.8). */
+/** The planned change of an operation that passed its refusals (specs/terms.md#operations). */
 interface Plan {
   /** The new model; its entries are in ascending `id` order. */
   readonly model: TermsModel;
@@ -171,7 +171,7 @@ interface Context {
 
 type Update = readonly [id: string, change: (entry: Entry) => Entry];
 
-/** Runs an operation (Section 6.1): the refusals, the new file, and its edit list. */
+/** Runs an operation (specs/terms.md#common-rules): the refusals, the new file, and its edit list. */
 export function runOperation(input: OperationInput): OperationResult {
   const { op } = input;
   let model: TermsModel;
@@ -234,9 +234,9 @@ function plan(model: TermsModel, ctx: Context, op: OperationParams): Step {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Operations (Sections 6.2 to 6.8)
+// Operations (specs/terms.md#operations)
 
-/** Section 6.2. */
+/** specs/terms.md#add. */
 function planAdd(model: TermsModel, ctx: Context, p: AddParams): Step {
   const id = normalise(p.id);
   if (findEntry(model, id) !== undefined) {
@@ -266,7 +266,7 @@ function planAdd(model: TermsModel, ctx: Context, p: AddParams): Step {
   };
 }
 
-/** Section 6.9. */
+/** specs/terms.md#update. */
 function planUpdate(model: TermsModel, ctx: Context, p: UpdateParams): Step {
   const id = normalise(p.id);
   const status = p.status === undefined ? undefined : statusOf(p.status);
@@ -393,7 +393,7 @@ function planUpdate(model: TermsModel, ctx: Context, p: UpdateParams): Step {
   };
 }
 
-/** Section 6.3. */
+/** specs/terms.md#rename. */
 function planRename(model: TermsModel, ctx: Context, p: RenameParams): Step {
   const id = normalise(p.id);
   const blocked = activeRefusal(model, [id]);
@@ -402,7 +402,7 @@ function planRename(model: TermsModel, ctx: Context, p: RenameParams): Step {
   }
   const entry = entryOf(model, id);
   const label = normalise(p.label);
-  // The old label is the entry's label as written (Section 6.3).
+  // The old label is the entry's label as written (specs/terms.md#rename).
   const oldLabel = entry.label;
   if (normalise(oldLabel) === label) {
     return refuse(`${id} is already labelled ${quote(label)}`);
@@ -449,7 +449,7 @@ function planRename(model: TermsModel, ctx: Context, p: RenameParams): Step {
   };
 }
 
-/** Section 6.4. */
+/** specs/terms.md#merge. */
 function planMerge(model: TermsModel, ctx: Context, p: MergeParams): Step {
   const id = normalise(p.id);
   const into = normalise(p.into);
@@ -500,7 +500,7 @@ function planMerge(model: TermsModel, ctx: Context, p: MergeParams): Step {
   };
 }
 
-/** Section 6.5. */
+/** specs/terms.md#split. */
 function planSplit(model: TermsModel, ctx: Context, p: SplitParams): Step {
   const id = normalise(p.id);
   const into = listOf(p.into);
@@ -535,7 +535,7 @@ function planSplit(model: TermsModel, ctx: Context, p: SplitParams): Step {
   };
 }
 
-/** Section 6.6. */
+/** specs/terms.md#deprecate. */
 function planDeprecate(model: TermsModel, ctx: Context, p: DeprecateParams): Step {
   const id = normalise(p.id);
   const replacedBy = listOf(p.replacedBy);
@@ -602,7 +602,7 @@ function planDeprecate(model: TermsModel, ctx: Context, p: DeprecateParams): Ste
   };
 }
 
-/** Section 6.7. */
+/** specs/terms.md#reown. */
 function planReown(model: TermsModel, ctx: Context, p: ReownParams): Step {
   const id = normalise(p.id);
   const owner = trimWhiteSpace(p.owner);
@@ -635,7 +635,7 @@ function planReown(model: TermsModel, ctx: Context, p: ReownParams): Step {
   };
 }
 
-/** Section 6.8. */
+/** specs/terms.md#import. */
 function planImport(model: TermsModel, ctx: Context, p: ImportParams): Step {
   if (model.entries.length > 0) {
     return refuse(
@@ -689,7 +689,7 @@ function entryOf(model: TermsModel, id: string): Entry {
 }
 
 /**
- * The refusal 3 of Section 6.1 for the ids a parameter list names, in order: `no entry <x>`, or
+ * The refusal 3 of specs/terms.md#common-rules for the ids a parameter list names, in order: `no entry <x>`, or
  * `<x> is deprecated`; undefined when every id names an active entry.
  */
 function activeRefusal(model: TermsModel, ids: readonly string[]): string | undefined {
@@ -706,7 +706,7 @@ function activeRefusal(model: TermsModel, ids: readonly string[]): string | unde
 }
 
 /**
- * Refusal 3 of Section 6.1 for the id of `update` (Section 6.9): a deprecated entry is refused only
+ * Refusal 3 of specs/terms.md#common-rules for the id of `update` (specs/terms.md#update): a deprecated entry is refused only
  * when `status` is absent.
  */
 function updateIdRefusal(model: TermsModel, id: string, statusGiven: boolean): string | undefined {
@@ -720,35 +720,35 @@ function updateIdRefusal(model: TermsModel, id: string, statusGiven: boolean): s
   return;
 }
 
-/** The entry returned to active: `reason` and `replacedBy` removed (Section 6.9). */
+/** The entry returned to active: `reason` and `replacedBy` removed (specs/terms.md#update). */
 function returnedToActive(entry: Entry): Entry {
   const next: Entry = { ...entry, status: "active", replacedBy: [] };
   delete next.reason;
   return next;
 }
 
-/** The `status` parameter of `update`, normalised (Section 6.1); the schema admits one value. */
+/** The `status` parameter of `update`, normalised (specs/terms.md#common-rules); the schema admits one value. */
 function statusOf(value: string): "active" {
   const status = normalise(value);
   if (status === "active") return status;
   throw new Error(`internal: no status ${status}`);
 }
 
-/** The `key` parameter, normalised (Section 6.1); the tool's schema admits its three values. */
+/** The `key` parameter, normalised (specs/terms.md#common-rules); the tool's schema admits its three values. */
 function keyOf(value: string): Key {
   const key = normalise(value);
   if (key === "shared" || key === "confusable" || key === "local") return key;
   throw new Error(`internal: no key ${key}`);
 }
 
-/** The `reason` parameter of `deprecate`, normalised (Section 6.1). */
+/** The `reason` parameter of `deprecate`, normalised (specs/terms.md#common-rules). */
 function reasonOf(value: string): "renamed" | "out-of-scope" {
   const reason = normalise(value);
   if (reason === "renamed" || reason === "out-of-scope") return reason;
   throw new Error(`internal: no reason ${reason}`);
 }
 
-/** The normalised strings of an optional list parameter (Section 6.1). */
+/** The normalised strings of an optional list parameter (specs/terms.md#common-rules). */
 function listOf(values: readonly string[] | undefined): string[] {
   return (values ?? []).map((value) => normalise(value));
 }
@@ -764,7 +764,7 @@ function updateEntries(model: TermsModel, updates: readonly Update[]): TermsMode
 
 /**
  * The phrases of `from` that `to` does not have, appended to the reject list of `to`
- * (Sections 6.4 and 6.6), with the phrases appended.
+ * (specs/terms.md#merge and specs/terms.md#deprecate), with the phrases appended.
  */
 function movePhrases(from: Entry, to: Entry): { moved: string[]; reject: string[] } {
   const have = new Set(to.reject.map((phrase) => normalise(phrase)));
@@ -783,7 +783,7 @@ function isKind(occurrence: Occurrence, kind: Occurrence["variant"]["kind"], id:
 }
 
 /**
- * The suggested text of an occurrence for a label (Section 6.1): its plural when the variant is
+ * The suggested text of an occurrence for a label (specs/terms.md#common-rules): its plural when the variant is
  * plural, none when the label has no plural, then its capitalised variant when the variant is
  * capitalised and the label has one.
  */
@@ -798,7 +798,7 @@ function suggest(label: string, occurrence: Occurrence): string | null {
   return occurrence.variant.capitalised ? (capitalisedOf(plural) ?? plural) : plural;
 }
 
-/** Whether the variant of an occurrence came from a `forms` phrase rather than the label (Section 6.1). */
+/** Whether the variant of an occurrence came from a `forms` phrase rather than the label (specs/terms.md#common-rules). */
 function fromForm(occurrence: Occurrence): boolean {
   const { entry, phrase } = occurrence.variant;
   return (
@@ -832,7 +832,7 @@ function editsOf(ws: Workspace, pick: Plan["pick"]): Edit[] {
 }
 
 /**
- * The first finding of refusal 4 of Section 6.1: a T001, T002, T003, or T004 finding that concerns
+ * The first finding of refusal 4 of specs/terms.md#common-rules: a T001, T002, T003, or T004 finding that concerns
  * a changed entry.
  */
 function refusalFour(planned: Plan, ws: Workspace): FileFinding | undefined {

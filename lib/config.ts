@@ -1,11 +1,11 @@
 /**
- * The configuration of pi-dent-terms (specs/terms-tool.md, Section 4.2): the root key `terms` of
+ * The configuration of pi-dent-terms (specs/terms-tool.md#configuration): the root key `terms` of
  * pi-dent's layered configuration file, read as specs/config-file.md, Sections 1, 2, 3, and 7
  * specify, and the diagnostics of its `terms` value.
  *
  * `resolveConfig` is pure: the parsed layers in, the configuration and its diagnostics out.
  * `loadTermsConfig` adds the reads. A layer whose read or parse fails is dropped silently, as
- * Section 4.2 requires of this extension.
+ * specs/terms-tool.md#configuration requires of this extension.
  */
 
 import { readFileSync } from "node:fs";
@@ -13,10 +13,10 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseTree, type Node, type ParseError } from "jsonc-parser";
 
-/** The root key this extension contributes (specs/terms-tool.md, Section 4.2). */
+/** The root key this extension contributes (specs/terms-tool.md#configuration). */
 export const CONFIG_ROOT_KEY = "terms";
 
-/** The keys of the `terms` object (specs/terms-tool.md, Section 4.2). */
+/** The keys of the `terms` object (specs/terms-tool.md#configuration). */
 const TERMS_KEYS: readonly string[] = ["checkAfterEdit"];
 
 /** The environment variables a `${env.NAME}` reference reads. */
@@ -83,7 +83,10 @@ function expansion(token: string, cwd: string, env: Environment): string | undef
   return env[name];
 }
 
-/** A string with its placeholders expanded, or `ABSENT` when one is invalid (Section 7). */
+/**
+ * A string with its placeholders expanded, or `ABSENT` when one is invalid (config-file.md,
+ * Section 7).
+ */
 function substituteString(value: string, cwd: string, env: Environment): string | typeof ABSENT {
   let out = "";
   let index = 0;
@@ -176,7 +179,7 @@ function declares(root: Readonly<Record<string, unknown>>, path: readonly string
   return true;
 }
 
-/** Deep merge: objects merge key by key, any other value of `override` replaces (Section 3). */
+/** Deep merge: objects merge key by key, any other value of `override` replaces (specs/terms-tool.md#actions). */
 function mergeValues(base: unknown, override: unknown): unknown {
   if (!isRecord(base) || !isRecord(override)) return override;
   const out: Record<string, unknown> = {};
@@ -237,7 +240,7 @@ export function resolveConfig(layers: {
 
 /**
  * The extension's configuration: both layers read, parsed, and resolved. Call it once per
- * extension instance (specs/terms-tool.md, Section 4.2).
+ * extension instance (specs/terms-tool.md#configuration).
  */
 export function loadTermsConfig(dependencies: ConfigDependencies): TermsConfig {
   const homeDir = dependencies.homeDir ?? homedir();

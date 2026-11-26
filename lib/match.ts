@@ -1,5 +1,5 @@
 /**
- * Matching of entries in prose: variants, occurrences, and uses. See specs/terms.md, Section 4.
+ * Matching of entries in prose: variants, occurrences, and uses. See specs/terms.md#matching.
  */
 
 import type { ProseItem, ProseRun } from "./prose.ts";
@@ -7,7 +7,7 @@ import { compareUtf16, isWhiteSpace, isWordChar, normalise } from "./text.ts";
 
 export type Reason = "merged" | "split" | "renamed" | "out-of-scope";
 
-/** The fields of an entry that matching reads; the entries passed have passed Section 2. */
+/** The fields of an entry that matching reads; the entries passed have passed specs/terms.md#terms-file. */
 export interface MatchEntry {
   readonly id: string;
   readonly label: string;
@@ -20,7 +20,7 @@ export interface MatchEntry {
 
 export type VariantKind = "label" | "form" | "deprecated" | "reject";
 
-/** A normalised string an entry is found by (Section 4.1). */
+/** A normalised string an entry is found by (specs/terms.md#phrases). */
 export interface Variant {
   readonly entry: MatchEntry;
   readonly kind: VariantKind;
@@ -31,7 +31,7 @@ export interface Variant {
   readonly capitalised: boolean;
 }
 
-/** A place in a prose run where a variant is found (Section 4.2). */
+/** A place in a prose run where a variant is found (specs/terms.md#occurrences). */
 export interface Occurrence {
   readonly variant: Variant;
   /** UTF-16 offsets of the source text, in the document text. */
@@ -48,7 +48,7 @@ export interface Occurrence {
 
 const KIND_ORDER: readonly VariantKind[] = ["label", "form", "deprecated", "reject"];
 
-/** The plural of a phrase whose last character is a letter, else undefined (Section 4.1). */
+/** The plural of a phrase whose last character is a letter, else undefined (specs/terms.md#phrases). */
 export function pluralOf(phrase: string): string | undefined {
   const chars = [...phrase];
   const last = chars.at(-1);
@@ -80,7 +80,7 @@ export function capitalisedOf(s: string): string | undefined {
   return `${first.toUpperCase()}${s.slice(first.length)}`;
 }
 
-/** The variants of the entries, per Section 4.1. */
+/** The variants of the entries, per specs/terms.md#phrases. */
 export function variantsOf(entries: readonly MatchEntry[]): Variant[] {
   const out: Variant[] = [];
   const add = (entry: MatchEntry, kind: VariantKind, phrase: string, withPlural: boolean): void => {
@@ -135,7 +135,7 @@ interface Found {
   readonly spelled: string;
 }
 
-/** Finds the occurrences of the variants in the runs of a document, per Section 4.2. */
+/** Finds the occurrences of the variants in the runs of a document, per specs/terms.md#occurrences. */
 export function findOccurrences(
   text: string,
   runs: readonly ProseRun[],
@@ -186,7 +186,7 @@ export function findOccurrences(
   return out;
 }
 
-/** The ids of the entries used by the occurrences, ascending (Section 4.3). */
+/** The ids of the entries used by the occurrences, ascending (specs/terms.md#uses). */
 export function usedEntryIds(occurrences: readonly Occurrence[]): string[] {
   const ids = new Set<string>();
   for (const occ of occurrences) {
@@ -197,7 +197,7 @@ export function usedEntryIds(occurrences: readonly Occurrence[]): string[] {
   return [...ids].toSorted(compareUtf16);
 }
 
-/** The variant found at position i that wins the order of Section 4.2, if any. */
+/** The variant found at position i that wins the order of specs/terms.md#occurrences, if any. */
 function bestAt(
   items: readonly ProseItem[],
   i: number,
@@ -217,7 +217,7 @@ function bestAt(
   return best;
 }
 
-/** Whether `a` comes before `b` in the order of Section 4.2. */
+/** Whether `a` comes before `b` in the order of specs/terms.md#occurrences. */
 function precedes(a: Found, b: Found): boolean {
   if (a.spelled.length !== b.spelled.length) {
     return a.spelled.length > b.spelled.length;

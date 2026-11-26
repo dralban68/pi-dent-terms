@@ -47,11 +47,11 @@ everyday word; judging that is the agent's job, on the occurrences a change chec
 
 ## Using it
 
-pi-dent loads it; standalone, `pi install npm:pi-dent-terms` adds it to pi's packages. Requires
-Node 26 or later. Without a terms file, `find` and `check` refuse and the after-edit check is off.
-Turn the check on with `terms.checkAfterEdit: true` in pi-dent's configuration file; a workspace's
-terms file overrides it with `settings.checkAfterEdit`. `specs/terms-tool.md`, Section 4, owns
-these settings and their diagnostics.
+pi-dent loads it; standalone, `pi install npm:pi-dent-terms` adds it to pi's packages. Requires Node
+26 or later. Without a terms file, `find` and `check` refuse and the after-edit check is off. Turn
+the check on with `terms.checkAfterEdit: true` in pi-dent's configuration file; a workspace's terms
+file overrides it with `settings.checkAfterEdit`. [terms-tool.md, after-edit
+check](specs/terms-tool.md#after-edit-check) owns these settings and their diagnostics.
 
 ## Documentation
 

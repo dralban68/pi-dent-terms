@@ -1,9 +1,10 @@
 /**
- * The I/O of the workspace (specs/terms.md, Section 1; specs/terms-tool.md, Sections 2 and 4.3):
+ * The I/O of the workspace (specs/terms.md#workspace; specs/terms-tool.md#workspace-access and
+ * specs/terms-tool.md#checking-a-written-document):
  * the workspace root, the documents, and the terms file, through Git and the file system.
  *
  * The access is an interface, so the tool and the after-edit check take it as a dependency. A
- * failure is a `TermsError` whose message is the tool error text of specs/terms-tool.md, Section 2.
+ * failure is a `TermsError` whose message is the tool error text of specs/terms-tool.md#workspace-access.
  */
 
 import { execFile } from "node:child_process";
@@ -26,11 +27,11 @@ export interface WorkspaceAccess {
   documents(root: string, signal?: AbortSignal): Promise<ReadonlyMap<string, string>>;
   /**
    * The text of the document at a workspace path, or `undefined` when the path is not a document
-   * of the workspace (terms.md, Section 1.2); Git lists only that path, by a literal pathspec.
+   * of the workspace (specs/terms.md#documents); Git lists only that path, by a literal pathspec.
    */
   document(root: string, path: string, signal?: AbortSignal): Promise<string | undefined>;
   /**
-   * The text of an external owner path (terms.md, Section 1.2) resolved against `root`, or
+   * The text of an external owner path (specs/terms.md#documents) resolved against `root`, or
    * `undefined` when it is unavailable.
    */
   externalOwner(root: string, path: string): Promise<string | undefined>;
@@ -57,7 +58,7 @@ function firstLine(text: string): string | undefined {
 
 /**
  * Runs Git in `cwd`; `exited` tells a failure status from a Git that did not start. An aborted
- * `signal` ends the Git process, and the run fails with the abort's message (Section 2).
+ * `signal` ends the Git process, and the run fails with the abort's message (specs/terms.md#terms-file).
  */
 function runGit(args: readonly string[], cwd: string, signal?: AbortSignal): Promise<GitRun> {
   return new Promise((resolve) => {
@@ -95,7 +96,7 @@ function fileProblem(error: unknown): string {
 }
 
 /**
- * The file a symbolic link at the terms path resolves to, else the path itself (Section 2); a
+ * The file a symbolic link at the terms path resolves to, else the path itself (specs/terms.md#terms-file); a
  * path that gives `ENOENT` has no file to resolve to.
  */
 async function termsTarget(path: string): Promise<string> {
@@ -117,7 +118,7 @@ function temporaryName(target: string): string {
 
 const UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
-/** A document's text, or `undefined` when the file is not one (specs/terms.md, Section 1.2). */
+/** A document's text, or `undefined` when the file is not one (specs/terms.md#documents). */
 async function readDocument(path: string): Promise<string | undefined> {
   let info: Stats;
   try {
@@ -137,7 +138,7 @@ async function readDocument(path: string): Promise<string | undefined> {
 }
 
 /**
- * The workspace path of an absolute path below `root` (specs/terms.md, Section 1.1), or
+ * The workspace path of an absolute path below `root` (specs/terms.md#workspace-root), or
  * `undefined` when the path is not below `root` or has an empty, `.`, or `..` segment.
  */
 export function workspacePathOf(root: string, absolute: string): string | undefined {
@@ -208,7 +209,7 @@ export const realWorkspace: WorkspaceAccess = {
     try {
       await mkdir(join(root, dirname(TERMS_PATH)), { recursive: true });
       // The new text goes to a new file, renamed over the target, so a failed write leaves the
-      // previous terms file as it was and removes the new file (Section 2).
+      // previous terms file as it was and removes the new file (specs/terms.md#terms-file).
       const target = await termsTarget(join(root, TERMS_PATH));
       temporary = temporaryName(target);
       await writeFile(temporary, text, "utf8");

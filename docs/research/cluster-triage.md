@@ -88,17 +88,18 @@ the same.
   cluster a little apart from everyday ones. But recall reaches 0.97 only at about 45% of calls
   and 1.00 only at about 70%. A 300M embedding does not separate a term's two senses reliably,
   so a cluster verdict hides real findings.
-- **Most of the saving needs no clustering.** Twelve of 16 pairs are uniform, so one call per
-  pair, on the item nearest the pair's centre, already scores 0.927 at 8% of the cost. The hard part is the mixed pairs, where
-  clustering at 22% of calls scores 0.80.
+- **Most of the saving needs no clustering.** Twelve of 16 pairs are uniform, so one call per pair,
+  on the item nearest the pair's centre, already scores 0.927 at 8% of the cost. The hard part is
+  the mixed pairs, where clustering at 22% of calls scores 0.80.
 - **A fast k-means is irrelevant here.** Groups hold at most 14 items, and Lloyd finishes
   instantly. e-means would matter only for the discovery task below, at 10⁶ vectors or more.
 
 At scale, two levers cost less than clustering:
 
-1. **Incremental judgement.** A check against a change set ([terms.md](../../specs/terms.md),
-   Section 5.4) already lists only the label occurrences in changed lines. Judging those alone
-   makes the LLM cost grow with the size of a change, not the size of the corpus.
+1. **Incremental judgement.** A check against a change set ([terms.md, change
+   checks](../../specs/terms.md#change-checks)) already lists only the label occurrences in changed
+   lines. Judging those alone makes the LLM cost grow with the size of a change, not the size of the
+   corpus.
 2. **A verdict cache.** Keep each verdict, keyed by the entry and the normalised line text, so
    that an unchanged line is never judged twice.
 

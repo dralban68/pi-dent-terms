@@ -1,5 +1,5 @@
 /**
- * Checks of the workspace (specs/terms.md, Section 5): the ordering and suppression of findings
+ * Checks of the workspace (specs/terms.md#checks): the ordering and suppression of findings
  * (5.1), the file checks T002–T006 (5.2), and the prose checks P001, P002, and S001 (5.3).
  *
  * Each document is parsed and matched once, into a DocumentAnalysis that the file checks T005 and
@@ -28,7 +28,7 @@ export type FileCode = "T001" | "T002" | "T003" | "T004" | "T005" | "T006";
 export type ProseCode = "P001" | "P002" | "S001";
 
 /**
- * A file check finding (Section 5.2). `concerns` holds the ids of the entries it concerns, in
+ * A file check finding (specs/terms.md#file-checks). `concerns` holds the ids of the entries it concerns, in
  * ascending order: the entry its value path is or lies under, left in or not (T001), or the entry
  * `<id>` and the entries its message names (the other codes). A T001 finding concerns no entry when
  * its item has no string `id`.
@@ -38,50 +38,50 @@ export interface FileFinding extends Finding {
   readonly concerns: readonly string[];
 }
 
-/** A prose check finding (Section 5.3). */
+/** A prose check finding (specs/terms.md#prose-checks). */
 export interface ProseFinding extends Finding {
   readonly code: ProseCode;
 }
 
 export type CheckFinding = FileFinding | ProseFinding;
 
-/** A document parsed and matched once (Sections 3 and 4). */
+/** A document parsed and matched once (specs/terms.md#prose and specs/terms.md#matching). */
 export interface DocumentAnalysis {
   readonly path: string;
   readonly prose: ProseDocument;
   readonly occurrences: readonly Occurrence[];
-  /** The ids of the active entries the document uses (Section 4.3), code-span uses included. */
+  /** The ids of the active entries the document uses (specs/terms.md#uses), code-span uses included. */
   readonly usedIds: ReadonlySet<string>;
 }
 
 /** The terms file and the analysed documents of a workspace. */
 export interface Workspace {
   readonly terms: TermsFile;
-  /** The variants of the entries that are not left out (Section 4.1). */
+  /** The variants of the entries that are not left out (specs/terms.md#phrases). */
   readonly variants: readonly Variant[];
   /** The entries that are not left out, by id. */
   readonly entries: ReadonlyMap<string, EntryRecord>;
   /** The analysed documents, by workspace path. */
   readonly documents: ReadonlyMap<string, DocumentAnalysis>;
-  /** The ids used by each supplied external owner text, by owner path (Section 4.3). */
+  /** The ids used by each supplied external owner text, by owner path (specs/terms.md#uses). */
   readonly externals: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
-/** The check of a workspace (Section 5.1), with the counts the `check` action reports. */
+/** The check of a workspace (specs/terms.md#findings), with the counts the `check` action reports. */
 export interface WorkspaceCheck {
   readonly findings: readonly CheckFinding[];
   readonly documentCount: number;
   readonly termsCount: number;
 }
 
-/** An owner path with leading `../` is external (Section 1.2); every other owner is internal. */
+/** An owner path with leading `../` is external (specs/terms.md#documents); every other owner is internal. */
 export function isExternalOwner(owner: string): boolean {
   return owner.startsWith("../");
 }
 
 /**
  * The ids of the active entries whose normalised label or form, or its capitalised variant, is
- * the normalised whole content of a code span (Section 4.3), by that text.
+ * the normalised whole content of a code span (specs/terms.md#uses), by that text.
  */
 function codeSpanIndex(variants: readonly Variant[]): Map<string, Set<string>> {
   const index = new Map<string, Set<string>>();
@@ -148,7 +148,7 @@ export function analyseWorkspace(
   return { terms, variants, entries, documents: analysed, externals };
 }
 
-/** The file checks of the workspace (Section 5.2), in finding order. */
+/** The file checks of the workspace (specs/terms.md#file-checks), in finding order. */
 export function fileFindings(ws: Workspace): FileFinding[] {
   return [
     ...t001Findings(ws),
@@ -159,7 +159,7 @@ export function fileFindings(ws: Workspace): FileFinding[] {
   ].toSorted(compareFindings);
 }
 
-/** The file checks of a terms file and its documents (Section 5.2), in finding order. */
+/** The file checks of a terms file and its documents (specs/terms.md#file-checks), in finding order. */
 export function fileChecks(
   terms: TermsFile,
   documents: ReadonlyMap<string, string>,
@@ -169,7 +169,7 @@ export function fileChecks(
 }
 
 /**
- * Whether a valid suppression comment suppresses the occurrence (Section 3.3): its code is the
+ * Whether a valid suppression comment suppresses the occurrence (specs/terms.md#suppression-comments): its code is the
  * code of the occurrence's kind, its target line is the line the occurrence starts on.
  */
 export function isSuppressed(doc: DocumentAnalysis, occurrence: Occurrence): boolean {
@@ -185,7 +185,7 @@ export function isSuppressed(doc: DocumentAnalysis, occurrence: Occurrence): boo
   );
 }
 
-/** The prose checks of one analysed document (Section 5.3), suppressions applied, in order. */
+/** The prose checks of one analysed document (specs/terms.md#prose-checks), suppressions applied, in order. */
 export function proseFindings(ws: Workspace, doc: DocumentAnalysis): ProseFinding[] {
   const out: ProseFinding[] = [];
   for (const occurrence of doc.occurrences) {
@@ -226,14 +226,14 @@ export function proseFindings(ws: Workspace, doc: DocumentAnalysis): ProseFindin
   return out.toSorted(compareFindings);
 }
 
-/** The prose checks of one document (Section 5.3), with valid suppressions applied. */
+/** The prose checks of one document (specs/terms.md#prose-checks), with valid suppressions applied. */
 export function proseChecks(path: string, text: string, terms: TermsFile): ProseFinding[] {
   const ws = analyseWorkspace(terms, new Map([[path, text]]));
   return [...ws.documents.values()].flatMap((doc) => proseFindings(ws, doc));
 }
 
 /**
- * The check of a workspace (Section 5.1): the file checks and the prose checks of every document,
+ * The check of a workspace (specs/terms.md#findings): the file checks and the prose checks of every document,
  * ordered, with the findings that valid suppressions suppress left out.
  */
 export function checkWorkspace(
@@ -294,7 +294,7 @@ function fileFinding(
   };
 }
 
-/** The ids that name an entry left in (Section 2.3); other ids are left out. */
+/** The ids that name an entry left in (specs/terms.md#entries); other ids are left out. */
 function existingOnly(ws: Workspace, ids: readonly string[]): string[] {
   return ids.filter((id) => ws.entries.has(id));
 }
@@ -316,7 +316,7 @@ interface Phrase {
   readonly path: string;
 }
 
-/** The label and the forms phrases of a record, normalised (Section 4.1). */
+/** The label and the forms phrases of a record, normalised (specs/terms.md#phrases). */
 function phrasesOf(record: EntryRecord): Phrase[] {
   const { entry } = record;
   return [
@@ -329,7 +329,7 @@ function phrasesOf(record: EntryRecord): Phrase[] {
 }
 
 /**
- * The T001 findings of the terms file, each with the entry it concerns (Section 5.2): the entry
+ * The T001 findings of the terms file, each with the entry it concerns (specs/terms.md#file-checks): the entry
  * of the `terms[<i>]` prefix of its value path, by the id that item has.
  */
 function t001Findings(ws: Workspace): FileFinding[] {
@@ -348,7 +348,7 @@ function t001Findings(ws: Workspace): FileFinding[] {
 }
 
 // ---------------------------------------------------------------------------------------------
-// File checks (Section 5.2)
+// File checks (specs/terms.md#file-checks)
 
 /** T002: a label or form equal to a label, form, or reject phrase of another entry. */
 function checkT002(ws: Workspace): FileFinding[] {
@@ -420,7 +420,7 @@ function reachableFrom(ws: Workspace, start: string, memo: Map<string, Set<strin
   return seen;
 }
 
-/** The cycle set of an entry (Section 5.2): the entries it reaches that reach it back. */
+/** The cycle set of an entry (specs/terms.md#file-checks): the entries it reaches that reach it back. */
 function cycleSetOf(ws: Workspace, id: string, memo: Map<string, Set<string>>): string[] {
   const reach = reachableFrom(ws, id, memo);
   return [...reach]
@@ -554,7 +554,7 @@ function checkT004(ws: Workspace): FileFinding[] {
 }
 
 /**
- * The uses of an entry's owner text (Section 5.2): its document, or its supplied external owner
+ * The uses of an entry's owner text (specs/terms.md#file-checks): its document, or its supplied external owner
  * text; undefined when that text is unavailable.
  */
 function ownerUsedIds(ws: Workspace, owner: string): ReadonlySet<string> | undefined {

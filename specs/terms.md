@@ -5,12 +5,13 @@ of the workspace's documents, the checks that report findings, and the operation
 the terms file. The `pi-dent-terms` package provides them as a library and as a pi extension; the
 `Terms` tool and the after-edit check are owned by [terms-tool.md](terms-tool.md).
 
-The library computes every check and every operation as a function of its inputs alone: the
-terms file's bytes, the set of documents with their texts, for checks the separately supplied
-external owner texts (Section 1.2), for a change check its change set (Section 5.4), and for an
-operation its parameters and the date. The same
-inputs MUST give the same output, byte for byte. The library MUST NOT read or write files,
-read the clock, or run processes; the extension supplies the inputs and writes the output ([terms-tool.md](terms-tool.md), Section 2).
+The library computes every check and every operation as a function of its inputs alone: the terms
+file's bytes, the set of documents with their texts, for checks the separately supplied external
+owner texts ([documents](#documents)), for a change check its change set ([change
+checks](#change-checks)), and for an operation its parameters and the date. The same inputs MUST
+give the same output, byte for byte. The library MUST NOT read or write files, read the clock, or
+run processes; the extension supplies the inputs and writes the output ([terms-tool.md, workspace
+access](terms-tool.md#workspace-access)).
 
 ## 1. Workspace {#workspace}
 
@@ -38,27 +39,26 @@ a carriage return not followed by a line feed, or a carriage return followed by 
 number of UTF-16 code units before it on its line. Paths are compared and ordered by UTF-16
 code units.
 
-An owner path is either a workspace path ending with `.md`, or one or more leading `../`
-segments followed by a workspace path ending with `.md`. It is resolved against the workspace
-root, not the session's working directory. Owner identity is its path string, without resolving
-physical file aliases. An owner path with leading `../` is external; every
-other owner path is internal. An external owner is not a workspace document, and its text
-never contributes a document use or an occurrence.
-The library accepts external owner texts separately, keyed by owner path, decoded as document
-texts above. An absent external owner text is unavailable, not an empty text. Section 5.2
-defines the check that uses these texts; the extension supplies them per
-[terms-tool.md](terms-tool.md), Section 2.
+An owner path is either a workspace path ending with `.md`, or one or more leading `../` segments
+followed by a workspace path ending with `.md`. It is resolved against the workspace root, not the
+session's working directory. Owner identity is its path string, without resolving physical file
+aliases. An owner path with leading `../` is external; every other owner path is internal. An
+external owner is not a workspace document, and its text never contributes a document use or an
+occurrence. The library accepts external owner texts separately, keyed by owner path, decoded as
+document texts above. An absent external owner text is unavailable, not an empty text. [file
+checks](#file-checks) defines the check that uses these texts; the extension supplies them per
+[terms-tool.md, workspace access](terms-tool.md#workspace-access).
 
 ## 2. Terms file {#terms-file}
 
 ### 2.1 Location and syntax {#location-and-syntax}
 
-The terms file of a workspace is `.pi/pi-dent/terms.yaml` under its workspace root; no other path
-is the terms file. Its text is its bytes decoded as UTF-8, without a leading U+FEFF, parsed as one
-YAML document ([YAML 1.2.2]) with the core schema (Section 10.3 of [YAML 1.2.2]), so that a date
-is a string. A text that is not valid UTF-8, that does not parse, that holds other than exactly one
-document, or that has a duplicate key in a mapping gives one T001 finding (Section 5.2) and no
-settings and no entries.
+The terms file of a workspace is `.pi/pi-dent/terms.yaml` under its workspace root; no other path is
+the terms file. Its text is its bytes decoded as UTF-8, without a leading U+FEFF, parsed as one YAML
+document ([YAML 1.2.2]) with the core schema (Section 10.3 of [YAML 1.2.2]), so that a date is a
+string. A text that is not valid UTF-8, that does not parse, that holds other than exactly one
+document, or that has a duplicate key in a mapping gives one T001 finding ([file
+checks](#file-checks)) and no settings and no entries.
 
 ### 2.2 Root {#root}
 
@@ -67,14 +67,14 @@ entries. A `terms` value that is absent or not a sequence gives one T001 finding
 A `settings` value that is not a mapping, or a `settings` key whose value does not have its
 type, gives one T001 finding and counts as absent.
 
-| Key        | Type               | Contract                   |
-| ---------- | ------------------ | -------------------------- |
-| `settings` | mapping, optional  | The file-level settings.   |
-| `terms`    | sequence, required | The entries (Section 2.3). |
+| Key        | Type               | Contract                           |
+| ---------- | ------------------ | ---------------------------------- |
+| `settings` | mapping, optional  | The file-level settings.           |
+| `terms`    | sequence, required | The entries ([entries](#entries)). |
 
-| `settings` key   | Type              | Contract                                                                                           |
-| ---------------- | ----------------- | -------------------------------------------------------------------------------------------------- |
-| `checkAfterEdit` | boolean, optional | Whether the after-edit check runs in this workspace ([terms-tool.md](terms-tool.md), Section 4.1). |
+| `settings` key   | Type              | Contract                                                                                                                   |
+| ---------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `checkAfterEdit` | boolean, optional | Whether the after-edit check runs in this workspace ([terms-tool.md, effective setting](terms-tool.md#effective-setting)). |
 
 An unknown key of the root, of `settings`, of an entry, or of a history item follows the
 unknown-key rule (pi-dent-agent `specs/config-file.md`, Section 2), the one
@@ -82,35 +82,35 @@ diagnostic being one T001 finding that names the object and all its unknown keys
 
 ### 2.3 Entries {#entries}
 
-An entry is the record of one concept. A string is one line when it holds neither a line feed
-nor a carriage return; a non-empty line is a one-line string holding a character other than white
-space; a phrase is a one-line string with no leading or trailing white space that holds at least
-one word character (Section 4.1). An id is a string matching `^[a-z0-9]+(-[a-z0-9]+)*$`. Two
-phrases or ids of one list are the same when they are equal after normalisation (Section 4.1).
+An entry is the record of one concept. A string is one line when it holds neither a line feed nor a
+carriage return; a non-empty line is a one-line string holding a character other than white space; a
+phrase is a one-line string with no leading or trailing white space that holds at least one word
+character (Section 4.1). An id is a string matching `^[a-z0-9]+(-[a-z0-9]+)*$`. Two phrases or ids
+of one list are the same when they are equal after normalisation ([phrases](#phrases)).
 
-| Field         | Type                     | Contract                                                                                                              |
-| ------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------- |
-| `id`          | id, required             | The concept's identity. Unique in the file.                                                                           |
-| `label`       | phrase, required         | The one preferred term for the concept, in base form.                                                                 |
-| `meaning`     | string, required         | What the concept is, one non-empty line.                                                                              |
-| `owner`       | string, required         | The owner path (Section 1.2) of the file that defines the concept.                                                    |
-| `group`       | string, required         | The heading the entry is listed under, one non-empty line.                                                            |
-| `key`         | enum, required           | `shared`: used by two or more documents. `confusable`: by one or more. `local`: used only by its owner (Section 5.2). |
-| `status`      | enum, required           | `active` or `deprecated`.                                                                                             |
-| `reject`      | phrase[], optional       | Phrases no document uses for the concept. No phrase twice.                                                            |
-| `distinguish` | id[], optional           | Ids of neighbouring concepts a reader confuses with this one. No id twice.                                            |
-| `forms`       | phrase[], optional       | Inflected forms of `label` that Section 4.1 does not derive. No phrase twice.                                         |
-| `replacedBy`  | id[], optional           | Ids of the entries that replace a deprecated entry, its replacements. No id twice.                                    |
-| `reason`      | enum, optional           | Why the entry is deprecated: `merged`, `split`, `renamed`, or `out-of-scope`.                                         |
-| `history`     | history item[], required | The operations that changed the entry, in the order they did (Section 2.4); at least one item.                        |
+| Field         | Type                     | Contract                                                                                                                              |
+| ------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`          | id, required             | The concept's identity. Unique in the file.                                                                                           |
+| `label`       | phrase, required         | The one preferred term for the concept, in base form.                                                                                 |
+| `meaning`     | string, required         | What the concept is, one non-empty line.                                                                                              |
+| `owner`       | string, required         | The owner path ([documents](#documents)) of the file that defines the concept.                                                        |
+| `group`       | string, required         | The heading the entry is listed under, one non-empty line.                                                                            |
+| `key`         | enum, required           | `shared`: used by two or more documents. `confusable`: by one or more. `local`: used only by its owner ([file checks](#file-checks)). |
+| `status`      | enum, required           | `active` or `deprecated`.                                                                                                             |
+| `reject`      | phrase[], optional       | Phrases no document uses for the concept. No phrase twice.                                                                            |
+| `distinguish` | id[], optional           | Ids of neighbouring concepts a reader confuses with this one. No id twice.                                                            |
+| `forms`       | phrase[], optional       | Inflected forms of `label` that [phrases](#phrases) does not derive. No phrase twice.                                                 |
+| `replacedBy`  | id[], optional           | Ids of the entries that replace a deprecated entry, its replacements. No id twice.                                                    |
+| `reason`      | enum, optional           | Why the entry is deprecated: `merged`, `split`, `renamed`, or `out-of-scope`.                                                         |
+| `history`     | history item[], required | The operations that changed the entry, in the order they did ([history items](#history-items)); at least one item.                    |
 
-An absent list is an empty list. The distinguish relation holds between two entries when
-either lists the other. The `terms` sequence MUST hold its entries in strictly ascending order of
-`id`; an entry whose `id` is not greater than the last string `id` before it gives one T001
-finding. Each violation of this section or of Section 2.4 gives one T001 finding. An entry with
-a T001 finding whose `<value path>` (Section 5.2) is the entry or lies under it, other than one
-for unknown keys, is left out of every other check, of matching, and of the operations' changes;
-its `id`, when it is a string, still counts as an existing id.
+An absent list is an empty list. The distinguish relation holds between two entries when either
+lists the other. The `terms` sequence MUST hold its entries in strictly ascending order of `id`; an
+entry whose `id` is not greater than the last string `id` before it gives one T001 finding. Each
+violation of this section or of [history items](#history-items) gives one T001 finding. An entry
+with a T001 finding whose `<value path>` ([file checks](#file-checks)) is the entry or lies under
+it, other than one for unknown keys, is left out of every other check, of matching, and of the
+operations' changes; its `id`, when it is a string, still counts as an existing id.
 
 ### 2.4 History items {#history-items}
 
@@ -127,7 +127,7 @@ required except `replacedBy`:
 | `merge`     | on the merged entry, `into`: the id it was merged into; on that entry, `from`: the merged id                                                      |
 | `split`     | on the split entry, `into`: the list of ids it was split into; on each of those, `from`: the split id                                             |
 | `deprecate` | on the deprecated entry, `reason` and, when it has replacements, `replacedBy`: the list of their ids; on a replacement, `from`: the deprecated id |
-| `reown`     | `from`, `to`: the owner before and after, owner paths (Section 1.2)                                                                               |
+| `reown`     | `from`, `to`: the owner before and after, owner paths ([documents](#documents))                                                                   |
 
 A `merge` or `split` item takes its first set when it holds `into`, a `deprecate` item when it holds
 `reason`, an `update` item the set of those of `meaning` and `status` it holds, and otherwise its
@@ -145,14 +145,14 @@ Every terms file an operation writes is in canonical form:
    white space.
 2. When the input had a non-empty `settings`, the line `settings:` and each of its keys as
    `<key>: <value>` on its own line indented by 2 spaces, in the order of the table of
-   Section 2.2; then `terms:`, or `terms: []` when there is no entry.
-3. Each entry as a block sequence item, `  - id: <id>`, then its other present fields, each on
-   its own line indented by 4 spaces, in the order of the table of Section 2.3, a list field as
+   [root](#root); then `terms:`, or `terms: []` when there is no entry.
+3. Each entry as a block sequence item, ` - id: <id>`, then its other present fields, each on its
+   own line indented by 4 spaces, in the order of the table of [entries](#entries), a list field as
    `<field>:` alone. An empty list and an absent optional field are not written.
 4. Each item of a list of strings as `- <item>` on its own line indented by 6 spaces.
-5. Each history item as a block mapping: `      - date: <date>`, then `op: <op>`, then each
-   operand as `<key>: <value>` in the order of the table of Section 2.4, each on its own line
-   indented by 8 spaces; a list operand as `<key>:` alone, then each of its ids as `- <id>` on
+5. Each history item as a block mapping: ` - date: <date>`, then `op: <op>`, then each operand as
+   `<key>: <value>` in the order of the table of [history items](#history-items), each on its own
+   line indented by 8 spaces; a list operand as `<key>:` alone, then each of its ids as `- <id>` on
    its own line indented by 10 spaces.
 6. A string matching `^[A-Za-z0-9]([A-Za-z0-9 ._/-]*[A-Za-z0-9._/])?$` that the core schema
    does not resolve to a null, boolean, integer, or float is written plain; every other string
@@ -180,7 +180,7 @@ as CommonMark gives it, without percent-decoding.
 A prose block is a heading, a paragraph, or a table cell, wherever it is nested: list items and
 block quotes hold paragraphs. Code blocks, HTML blocks, link reference definitions, front
 matter, and the cells of the `Term` and `Avoid or distinguish` columns of a thesaurus table
-(Section 6.8) hold no prose block. Each prose block gives one prose run: a sequence of
+([`import`](#import)) hold no prose block. Each prose block gives one prose run: a sequence of
 characters, each with the position (line and column) of its source text, and barriers. Its
 inline content contributes, in order:
 
@@ -204,7 +204,7 @@ trailing white space removed, is `terms-ignore` or starts with `terms-ignore` fo
 space, and that is either raw HTML inside a prose block or the whole of an HTML block, leading
 and trailing white space aside. Its target line is the line on which it starts when it is raw
 HTML. Otherwise its target is the first nonblank line after the last line of its HTML block,
-where a blank line holds only white space (Section 4.1) after removing the markers of the
+where a blank line holds only white space ([phrases](#phrases)) after removing the markers of the
 comment's enclosing block quotes; it has no target when no such line exists. A valid comment
 with no target suppresses nothing and gives no S001 finding.
 
@@ -212,7 +212,7 @@ A suppression comment is valid when that text matches the ECMAScript regular exp
 ([ECMA-262]) `^terms-ignore[ \t]+(P001|P002):[ \t]+\S` and is one line. A valid suppression
 comment suppresses the findings of its code whose occurrence starts on its target line; one
 comment suppresses one code on one line. An invalid one suppresses nothing and gives an S001
-finding (Section 5.3).
+finding ([prose checks](#prose-checks)).
 
 For example, a standalone `<!-- terms-ignore P001: quoted legacy wording -->` on line 1,
 blank lines 2 and 3, and prose on line 4 targets line 4. If only blank lines follow the
@@ -242,8 +242,8 @@ of ECMAScript `String.prototype.toUpperCase` on it ([ECMA-262]); any other strin
 possessive needs no variant: an apostrophe is not a word character, so the phrase or its plural
 ends before it.
 
-The variants of an entry that passes Section 2 are these normalised strings, each recording the
-entry, its kind, and whether it is plural and whether it is capitalised:
+The variants of an entry that passes [terms file](#terms-file) are these normalised strings, each
+recording the entry, its kind, and whether it is plural and whether it is capitalised:
 
 | Source                                    | Kind         | Variants                                                    |
 | ----------------------------------------- | ------------ | ----------------------------------------------------------- |
@@ -278,22 +278,21 @@ character's source.
 
 ### 4.3 Uses {#uses}
 
-A document uses an active entry when it has an occurrence of kind `label` or `form` of that
-entry, or a code span whose entire content, as CommonMark decodes it and then normalised per
-Section 4.1, equals its normalised label or a normalised `forms` phrase, or the capitalised
-variant of either (Section 4.1). A derived plural alone does not count unless listed in `forms`.
-Every matching active entry counts
-as used; the occurrence tie-break of Section 4.2 does not select between code-span matches.
-Code spans are considered wherever inline content is parsed under Section 3.1, including the
-thesaurus cells excluded from prose runs, but not in front matter, HTML blocks, code blocks,
-or image descriptions. Substring matches do not count: a code span `Terms` uses the label
-`Terms`, but a code span `run Terms now` does not use the label `Terms`.
-Suppression comments do not change uses.
+A document uses an active entry when it has an occurrence of kind `label` or `form` of that entry,
+or a code span whose entire content, as CommonMark decodes it and then normalised per
+[phrases](#phrases), equals its normalised label or a normalised `forms` phrase, or the capitalised
+variant of either ([phrases](#phrases)). A derived plural alone does not count unless listed in
+`forms`. Every matching active entry counts as used; the occurrence tie-break of
+[occurrences](#occurrences) does not select between code-span matches. Code spans are considered
+wherever inline content is parsed under [parsing](#parsing), including the thesaurus cells excluded
+from prose runs, but not in front matter, HTML blocks, code blocks, or image descriptions. Substring
+matches do not count: a code span `Terms` uses the label `Terms`, but a code span `run Terms now`
+does not use the label `Terms`. Suppression comments do not change uses.
 
-Code-span uses count only for T005 and T006 (including the `local` rules) in Section 5.2. A
-code span remains a barrier under Section 3.2: it gives no occurrence, so no prose finding
-and no edit list item. For T006 an available external owner text is parsed
-and tested for use by these same rules without becoming a document.
+Code-span uses count only for T005 and T006 (including the `local` rules) in [file
+checks](#file-checks). A code span remains a barrier under [prose runs](#prose-runs): it gives no
+occurrence, so no prose finding and no edit list item. For T006 an available external owner text is
+parsed and tested for use by these same rules without becoming a document.
 
 ## 5. Checks {#checks}
 
@@ -305,10 +304,10 @@ ECMAScript `JSON.stringify` writes it ([ECMA-262]). Findings are ordered by path
 then column, then code, then message, each ascending by UTF-16 code units or numerically. Every
 finding has the same weight: there is no severity level.
 
-The file checks are those of Section 5.2; the prose checks of a document are those of Section
-5.3 for that document. The check of a workspace gives the findings of the file checks and of the
-prose checks of every document, ordered, with every finding a valid suppression comment
-suppresses left out.
+The file checks are those that [file checks](#file-checks) lists; the prose checks of a document
+are those that [prose checks](#prose-checks) lists, for that document. The check of a workspace gives the findings of
+the file checks and of the prose checks of every document, ordered, with every finding a valid
+suppression comment suppresses left out.
 
 ### 5.2 File checks {#file-checks}
 
@@ -316,14 +315,14 @@ A file check finding has the path `.pi/pi-dent/terms.yaml`. `<id>` is the concer
 T001 finding concerns the entry its `<value path>` is or lies under, left in or not. Any other
 finding concerns the entry `<id>` and every entry its message names. A finding is placed at the
 start of a YAML node: for T001, the node its `<value path>` names, or line 1, column 1 for `(file)`
-except that a syntax error is placed where the parser reports it; for T002, the label or `forms` item `<p>`;
-for T003, the item `<x>`, the item naming the entry itself, the `owner` value, or the
-`replacedBy` value of a cycle; for T004, the value of the `reason` or `<field>` its message
-names, else the entry; for T005, the `label` value; for T006, the `owner` value.
+except that a syntax error is placed where the parser reports it; for T002, the label or `forms`
+item `<p>`; for T003, the item `<x>`, the item naming the entry itself, the `owner` value, or the
+`replacedBy` value of a cycle; for T004, the value of the `reason` or `<field>` its message names,
+else the entry; for T005, the `label` value; for T006, the `owner` value.
 
 | Code | Condition                                                                                                                                                                                                            | Message                                                        |
 | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| T001 | A violation of Section 2                                                                                                                                                                                             | `<value path>: <reason>`                                       |
+| T001 | A violation of [terms file](#terms-file)                                                                                                                                                                             | `<value path>: <reason>`                                       |
 | T002 | The normalised label or a normalised `forms` phrase `<p>` of an active entry equals the normalised label or a normalised `forms` phrase of another entry `<other>` that is deprecated, or active with a smaller `id` | `<id>: "<p>" is also a label or form of <other>`               |
 | T002 | The normalised label or a normalised `forms` phrase `<p>` of an active entry equals a normalised `reject` phrase of an active entry `<other>`, itself included                                                       | `<id>: "<p>" is a reject phrase of <other>`                    |
 | T003 | An id `<x>` in the entry's `<field>`, `distinguish` or `replacedBy`, is not an existing id                                                                                                                           | `<id>: <field> names <x>, which is not an entry`               |
@@ -342,7 +341,7 @@ names, else the entry; for T005, the `label` value; for T006, the `owner` value.
 
 `<value path>` names the concerned value from the root, mapping keys joined by `.` and sequence
 positions written `[<i>]` from 0, such as `terms[3].label`; it is `(root)` for the root value
-itself, and `(file)` for a failure of Section 2.1. `<reason>` is:
+itself, and `(file)` for a failure of [location and syntax](#location-and-syntax). `<reason>` is:
 
 | Violation                                                                                                  | `<value path>`      | `<reason>`                    |
 | ---------------------------------------------------------------------------------------------------------- | ------------------- | ----------------------------- |
@@ -357,12 +356,12 @@ itself, and `(file)` for a failure of Section 2.1. `<reason>` is:
 | `history` holds no item                                                                                    | the `history` value | `must hold at least one item` |
 | An `id` is not greater than the last string `id` `<p>` before it                                           | the `id` value      | `must come after <p>`         |
 
-`<keys>` are the unknown keys as `"<x>"`, in source order, joined by `, `. `<type>` is, for the
-type that Section 2.2, 2.3, or 2.4 gives the value: `a mapping`, `a sequence`, `true or false`,
-`a string`, `an id matching ^[a-z0-9]+(-[a-z0-9]+)*$`,
-`a phrase (one trimmed line holding a letter, mark, or digit)`, `one non-empty line`,
-`a workspace path ending with .md`, `an owner path ending with .md`, `a date YYYY-MM-DD`, or,
-for an enumeration, `one of ` and its values in table order joined by `, `.
+`<keys>` are the unknown keys as `"<x>"`, in source order, joined by `, `. `<type>` is, for the type
+that [root](#root), [entries](#entries), or [history items](#history-items) gives the value: `a
+mapping`, `a sequence`, `true or false`, `a string`, `an id matching ^[a-z0-9]+(-[a-z0-9]+)*$`, `a
+phrase (one trimmed line holding a letter, mark, or digit)`, `one non-empty line`, `a workspace path
+ending with .md`, `an owner path ending with .md`, `a date YYYY-MM-DD`, or, for an enumeration, `one
+of ` and its values in table order joined by `, `.
 
 An external owner gives no T003 owner finding, whether or not its text is available. T006
 skips an unavailable external owner. External owner use does not count toward T005's document
@@ -378,7 +377,7 @@ gives only T006; with only an unavailable external owner and no document uses it
 
 The cycle set of an entry is the set of entries it reaches by following `replacedBy` ids one or
 more times and that reach it back the same way; `<ids>` are their ids in ascending order, joined
-by `, `. An entry left out under Section 2.3 gives no finding other than T001.
+by `, `. An entry left out under [entries](#entries) gives no finding other than T001.
 
 ### 5.3 Prose checks {#prose-checks}
 
@@ -395,7 +394,7 @@ In P001, `<label>` and `<id>` are those of the entry whose reject phrase gave th
 P002, `<reason>` is the entry's `reason`, or `none` when it has none, and `<replacement>` is
 empty when it has no replacement, else `: use ` followed by `"<label>" (<id>)` for each
 replacement in `replacedBy` order, or `<id>` alone for an id that names no entry left in under
-Section 2.3, joined by a space, `or`, and a space.
+[entries](#entries), joined by a space, `or`, and a space.
 
 ### 5.4 Change checks {#change-checks}
 
@@ -419,9 +418,9 @@ conditions holds:
 5. No two changes have the same `path`.
 6. No two changes have the same base path.
 
-An empty change set is valid. [terms-tool.md](terms-tool.md), Section 1.2, rejects an invalid
-one. A file that no change lists is the same in the base workspace as in the workspace, so its
-changes introduce nothing.
+An empty change set is valid. [terms-tool.md, validation](terms-tool.md#validation), rejects an
+invalid one. A file that no change lists is the same in the base workspace as in the workspace, so
+its changes introduce nothing.
 
 The base workspace is the workspace with each change undone:
 
@@ -432,31 +431,32 @@ The base workspace is the workspace with each change undone:
    encoded as UTF-8, or none when it is null; otherwise the workspace's terms file.
 3. Its external owner texts are the workspace's.
 
-The lines of a text are its parts between line endings (Section 1.2); an empty part after the
-last line ending is not a line, and the empty text has none. The base text of a change is its
-`before` without a leading U+FEFF, the empty text when `before` is null; its current text is the
-text of the document or the terms file at its `path`, decoded as UTF-8 without a leading U+FEFF,
-the empty text when there is none or the bytes are not valid UTF-8.
+The lines of a text are its parts between line endings ([documents](#documents)); an empty part
+after the last line ending is not a line, and the empty text has none. The base text of a change is
+its `before` without a leading U+FEFF, the empty text when `before` is null; its current text is the
+text of the document or the terms file at its `path`, decoded as UTF-8 without a leading U+FEFF, the
+empty text when there is none or the bytes are not valid UTF-8.
 
-The line pairing of a change is the longest list of pairs `(i, j)` of a line number of its base
-text and a line number of its current text, both ascending, whose lines are equal as UTF-16 code
-unit sequences; among several such lists, the one whose sequence `i1, j1, i2, j2, …` is
-smallest, compared item by item. For example, base lines `x`, `y` and current lines `y`, `x`
-give the one pair `(1, 2)`, so current line 1 is a changed line. A changed line is a line of a current text that is in no pair. The
-pairs split the line numbers of each text into regions: those before the first pair, those
-between two consecutive pairs, and those after the last pair, the last region of each text
-also holding every line number past its last line. With no pair, each text has one region holding all its line numbers. A region of the current
-text and the region of the base text between the same pairs correspond.
+The line pairing of a change is the longest list of pairs `(i, j)` of a line number of its base text
+and a line number of its current text, both ascending, whose lines are equal as UTF-16 code unit
+sequences; among several such lists, the one whose sequence `i1, j1, i2, j2, …` is smallest,
+compared item by item. For example, base lines `x`, `y` and current lines `y`, `x` give the one pair
+`(1, 2)`, so current line 1 is a changed line. A changed line is a line of a current text that is in
+no pair. The pairs split the line numbers of each text into regions: those before the first pair,
+those between two consecutive pairs, and those after the last pair, the last region of each text
+also holding every line number past its last line. With no pair, each text has one region holding
+all its line numbers. A region of the current text and the region of the base text between the same
+pairs correspond.
 
-The base lines of a finding of the workspace in the file at a change's `path` are, when its line
-is in a pair, the base line of that pair, else the lines of the base region that corresponds to
-the region holding its line; its base path is the change's base path. For a finding in any other
-file, its base path is its path and its base lines are its line. Findings with the same base
-path, base lines, code, and message form a group. The base count of a group is the number of
-findings of the check of the base workspace (Section 5.1) at its base path, on one of its base
-lines, with its code and message; a base workspace without a terms file gives no findings. The
-introduced findings of a change set are, of each group, the findings of the check of the
-workspace after the first `<base count>` in finding order, in the order of Section 5.1.
+The base lines of a finding of the workspace in the file at a change's `path` are, when its line is
+in a pair, the base line of that pair, else the lines of the base region that corresponds to the
+region holding its line; its base path is the change's base path. For a finding in any other file,
+its base path is its path and its base lines are its line. Findings with the same base path, base
+lines, code, and message form a group. The base count of a group is the number of findings of the
+check of the base workspace ([findings](#findings)) at its base path, on one of its base lines, with
+its code and message; a base workspace without a terms file gives no findings. The introduced
+findings of a change set are, of each group, the findings of the check of the workspace after the
+first `<base count>` in finding order, in the order of [findings](#findings).
 
 > Note (non-normative): a finding on an edited line is compared with the base findings of the
 > lines that edit replaced. A line moved across an unchanged line leaves its region, so its
@@ -466,22 +466,23 @@ The label occurrences in changed lines of a change set are the occurrences of ki
 `form` (a form counting as its entry's label) in a document at a change's `path` that start on a
 changed line. Each is the entry's
 `id`, `label`, and `meaning`, the document's path, the occurrence's line and column, and its
-source text normalised (Section 4.1). They are ordered by `id`, then path, line, and column;
+source text normalised ([phrases](#phrases)). They are ordered by `id`, then path, line, and column;
 suppression comments do not change them.
 
 ## 6. Operations {#operations}
 
 ### 6.1 Common rules {#common-rules}
 
-An operation is one of `add`, `update`, `rename`, `merge`, `split`, `deprecate`, `reown`, and `import`.
-It takes the terms file's bytes, absent when there is no terms file, the documents,
-the date as a calendar date of [ISO 8601], and its parameters, and
-gives either a refusal text or the new terms file text, in canonical form (Section 2.5), together with an edit list. An operation MUST
-NOT remove an entry, change an `id`, or change any entry other than those its section names. It
-MUST append, to each entry it changes, one history item with the given date, the operation's
-name as `op`, and the operands of Section 2.4. Every string parameter other than `owner` and
-`path`, and every string of a list parameter, is normalised (Section 4.1) before use; `owner`
-and `path` are used with leading and trailing white space removed.
+An operation is one of `add`, `update`, `rename`, `merge`, `split`, `deprecate`, `reown`, and
+`import`. It takes the terms file's bytes, absent when there is no terms file, the documents, the
+date as a calendar date of [ISO 8601], and its parameters, and gives either a refusal text or the
+new terms file text, in canonical form ([canonical form](#canonical-form)), together with an edit
+list. An operation MUST NOT remove an entry, change an `id`, or change any entry other than those
+its section names. It MUST append, to each entry it changes, one history item with the given date,
+the operation's name as `op`, and the operands of [history items](#history-items). Every string
+parameter other than `owner` and `path`, and every string of a list parameter, is normalised
+([phrases](#phrases)) before use; `owner` and `path` are used with leading and trailing white space
+removed.
 
 An operation MUST refuse, with the text of the first that applies, when:
 
@@ -494,9 +495,9 @@ An operation MUST refuse, with the text of the first that applies, when:
    parameter order and then list order, is no entry's `id`: `no entry <x>`, or names a
    deprecated entry: `<x> is deprecated`; then a refusal of the operation's own section, in the
    order listed there;
-4. the new terms file gives a T001, T002, T003, or T004 finding that concerns (Section 5.2) an
-   entry the operation changed: `<operation> refused: <finding text>`, with the first such
-   finding.
+4. the new terms file gives a T001, T002, T003, or T004 finding that concerns ([file
+   checks](#file-checks)) an entry the operation changed: `<operation> refused: <finding text>`,
+   with the first such finding.
 
 The edit list holds the occurrences that the operation's section names, in the new terms
 file's matching, ordered by path, line, and column, without an occurrence of kind `reject` that
@@ -523,16 +524,16 @@ holds the occurrences of kind `reject` of the new entry.
 
 ### 6.3 `rename` {#rename}
 
-Parameters: `id`, naming an active entry, `label`, and optionally `forms`. Refusal:
-`<id> is already labelled "<label>"` when `label` equals the entry's label after normalisation. The operation
-appends the old label, then each old `forms` phrase, to the entry's `reject`, leaving out a
-phrase already there, the new label, and each phrase of the new `forms`; removes the new label
-and each phrase of the new `forms` from `reject`; sets `label`; and sets `forms` to the
-parameter, or removes it when the parameter is absent; phrases are compared normalised. The edit
-list holds the occurrences of kind `reject` of the entry whose variant came from a phrase this
-operation appended; one whose phrase was an old `forms` phrase has no suggested text. The old label is the entry's
-`label` as written, not normalised: the phrase it appends to `reject`, the `from` operand of its
-history item, and the old label of the summary are that text.
+Parameters: `id`, naming an active entry, `label`, and optionally `forms`. Refusal: `<id> is already
+labelled "<label>"` when `label` equals the entry's label after normalisation. The operation appends
+the old label, then each old `forms` phrase, to the entry's `reject`, leaving out a phrase already
+there, the new label, and each phrase of the new `forms`; removes the new label and each phrase of
+the new `forms` from `reject`; sets `label`; and sets `forms` to the parameter, or removes it when
+the parameter is absent; phrases are compared normalised. The edit list holds the occurrences of
+kind `reject` of the entry whose variant came from a phrase this operation appended; one whose
+phrase was an old `forms` phrase has no suggested text. The old label is the entry's `label` as
+written, not normalised: the phrase it appends to `reject`, the `from` operand of its history item,
+and the old label of the summary are that text.
 
 ### 6.4 `merge` {#merge}
 
@@ -547,22 +548,22 @@ came from a phrase this operation moved.
 
 ### 6.5 `split` {#split}
 
-Parameters: `id`, naming an active entry, and `into`, a list of ids, each naming an active
-entry. The operation sets the entry `id` to `status` `deprecated`, `reason` `split`, and
-`replacedBy` the list. The history item on `id` has the operand `into`, the one on each listed
-entry the operand `from`; a list of fewer than two ids, or one naming `id`, gives the finding of
-refusal 4 of Section 6.1. The edit list holds the occurrences of kind `deprecated` of `id`; none
-has a suggested text.
+Parameters: `id`, naming an active entry, and `into`, a list of ids, each naming an active entry.
+The operation sets the entry `id` to `status` `deprecated`, `reason` `split`, and `replacedBy` the
+list. The history item on `id` has the operand `into`, the one on each listed entry the operand
+`from`; a list of fewer than two ids, or one naming `id`, gives the finding of refusal 4 of [common
+rules](#common-rules). The edit list holds the occurrences of kind `deprecated` of `id`; none has a
+suggested text.
 
 ### 6.6 `deprecate` {#deprecate}
 
 Parameters: `id`, naming an active entry, `reason`, either `renamed` or `out-of-scope`, and
-optionally `replacedBy`, a list of ids, each naming an active entry. The operation sets the
-entry to `status` `deprecated` with the `reason` and, when given, the `replacedBy`. With exactly
-one replacement, it also moves the entry's `reject` phrases to the replacement as `merge` does, and
-appends a history item with the operand `from` to the replacement. A replacement count the
-reason does not admit gives the finding of refusal 4 of Section 6.1. The edit list holds the
-occurrences of kind `deprecated` of `id` and of kind `reject` of the replacement whose variant
+optionally `replacedBy`, a list of ids, each naming an active entry. The operation sets the entry to
+`status` `deprecated` with the `reason` and, when given, the `replacedBy`. With exactly one
+replacement, it also moves the entry's `reject` phrases to the replacement as `merge` does, and
+appends a history item with the operand `from` to the replacement. A replacement count the reason
+does not admit gives the finding of refusal 4 of [common rules](#common-rules). The edit list holds
+the occurrences of kind `deprecated` of `id` and of kind `reject` of the replacement whose variant
 came from a phrase this operation moved.
 
 ### 6.7 `reown` {#reown}
@@ -585,12 +586,12 @@ Parameter: `path`. Refusals, in order:
    empty`, `the label gives no id`, `no heading precedes the table`, `the Owner cell gives no
    owner path`.
 
-A thesaurus table is a table of the document whose header cells, as cell texts, are exactly
-`Term`, `Meaning`, `Owner`, and `Avoid or distinguish`, in this order. The cell text of a cell is
-its inline content as plain text, normalised: the characters a prose run gets (Section 3.2),
-with the content of a code span and the description of an image in place of their barriers and
-raw HTML and autolinks contributing nothing. Each body row of every thesaurus table, in
-document order, gives one active entry, the entries placed in ascending `id` order:
+A thesaurus table is a table of the document whose header cells, as cell texts, are exactly `Term`,
+`Meaning`, `Owner`, and `Avoid or distinguish`, in this order. The cell text of a cell is its inline
+content as plain text, normalised: the characters a prose run gets ([prose runs](#prose-runs)), with
+the content of a code span and the description of an image in place of their barriers and raw HTML
+and autolinks contributing nothing. Each body row of every thesaurus table, in document order, gives
+one active entry, the entries placed in ascending `id` order:
 
 | Field         | Value                                                                                                                                                                                                                                                        |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -604,20 +605,22 @@ document order, gives one active entry, the entries placed in ascending `id` ord
 | `history`     | One item with `op` `import` and the operand `from` set to `path`.                                                                                                                                                                                            |
 
 The operation MUST set an imported entry's `key` to `local` when its owner is a workspace
-document and the set of workspace documents that use the entry (Section 4.3), computed in the
+document and the set of workspace documents that use the entry ([uses](#uses)), computed in the
 proposed file's matching, is exactly that owner. Otherwise it MUST set `key` to `shared`;
 an external owner always gives `shared`. The operation also gives the ids assigned `local`,
 in ascending `id` order, an empty list when none qualify.
 
-The owner path of a row is the destination of the first link other than an autolink in its Owner cell, else the Owner
-cell text, without the part from its first `#`, joined with `/` to the directory of `path`, or
-alone when that directory is the workspace root, then with each `.` segment removed and each
-`..` segment removed together with the segment before it when that preceding segment is not
-`..`; leading `..` segments are retained. The Owner cell gives no owner path when that
-destination or text, before the join, is empty, starts with `/`, or holds a `:` before its first
-`/` (or has no `/`); or when the resulting path is not an owner path (Section 1.2).
-For example, from `specs/thesaurus.md`, `../../other/specs/host.md#rule` gives the external owner
-`../other/specs/host.md`, retaining its leading `../`.
+The owner path of a row is the destination of the first link other than an autolink in its Owner
+cell, else the Owner cell text, without the part from its first `#`, joined with `/` to the
+directory of `path`, or alone when that directory is the workspace root, then with each `.` segment
+removed and each `..` segment removed together with the segment before it when that preceding
+segment is not `..`; leading `..` segments are retained. The Owner cell gives no owner path when
+that destination or text, before the join, is empty, starts with `/`, or holds a `:` before its
+first `/` (or has no `/`); or when the resulting path is not an owner path
+([documents](#documents)). For example, from `docs/research/README.md`,
+`../../specs/terms.md#entries` gives the owner `specs/terms.md`; from `specs/terms.md`,
+`../../elsewhere/notes.md#finding` gives the external owner `../elsewhere/notes.md`, retaining its
+leading `../`.
 
 The items of a row are the parts of its Avoid or distinguish cell text split at `;`, each
 normalised, empty parts left out. Every item that does not give a `distinguish` id is a reject
@@ -631,18 +634,17 @@ order.
 ### 6.9 `update` {#update}
 
 Parameters: `id`, naming an active entry, or any entry when `status` is given, and optionally
-`status`, `key`, `meaning`, `addReject`, `removeReject`, `addDistinguish`, and
-`removeDistinguish`. `status` takes the one value `active`; `key` takes the values of Section 2.3;
-`meaning` is a string, normalised (Section 6.1) and compared with the stored meaning as written;
+`status`, `key`, `meaning`, `addReject`, `removeReject`, `addDistinguish`, and `removeDistinguish`.
+`status` takes the one value `active`; `key` takes the values of [entries](#entries); `meaning` is a
+string, normalised ([common rules](#common-rules)) and compared with the stored meaning as written;
 the other parameters are string arrays, empty when absent. Reject operands are phrases and
-distinguish operands are ids; they are compared after Section 4.1 normalisation, including
-against stored strings.
-An unchanged `status`, `key`, or `meaning` is allowed alongside another effective change. Empty arrays do
-nothing.
+distinguish operands are ids; they are compared after [phrases](#phrases) normalisation, including
+against stored strings. An unchanged `status`, `key`, or `meaning` is allowed alongside another
+effective change. Empty arrays do nothing.
 
-After refusals 1 to 3 of Section 6.1, the operation MUST refuse in this order (lists are
-scanned in their input order). In these texts `<field>` is the parameter name, `<other>` is
-the distinguish operand, and `"<value>"` and `"<phrase>"` are the normalised operand as
+After refusals 1 to 3 of [common rules](#common-rules), the operation MUST refuse in this order
+(lists are scanned in their input order). In these texts `<field>` is the parameter name, `<other>`
+is the distinguish operand, and `"<value>"` and `"<phrase>"` are the normalised operand as
 ECMAScript `JSON.stringify` writes it:
 
 1. For each list in parameter order `addReject`, `removeReject`, `addDistinguish`,
@@ -663,22 +665,22 @@ ECMAScript `JSON.stringify` writes it:
    each absent or unchanged):
    `update makes no changes to <id>`.
 
-When `status` is given and the entry is deprecated, the operation sets its `status` to `active`
-and removes its `reason` and `replacedBy`; phrases an earlier operation moved from its `reject`
-are not moved back. The operation sets `key` and `meaning` when given, removes the `removeReject` phrases, and appends
-`addReject` phrases in input order. It removes each `removeDistinguish` relation from both entries'
-lists and adds each `addDistinguish` relation to both entries' lists, appending in input order. It
-preserves the order and spelling of all retained list items. It changes only the entry named by `id`
-and entries named by distinguish operands. An entry is changed when its stored `status`, `key`,
-`meaning`, `reject`, or `distinguish` changes, before adding history. Each such entry gets exactly
-one `update` history item: with the operand `meaning`, the stored meaning before the operation as
-written, when its meaning changed, and the operand `status`, `deprecated`, when its status
-changed; otherwise with no operands, including an entry changed only by a reciprocal
+When `status` is given and the entry is deprecated, the operation sets its `status` to `active` and
+removes its `reason` and `replacedBy`; phrases an earlier operation moved from its `reject` are not
+moved back. The operation sets `key` and `meaning` when given, removes the `removeReject` phrases,
+and appends `addReject` phrases in input order. It removes each `removeDistinguish` relation from
+both entries' lists and adds each `addDistinguish` relation to both entries' lists, appending in
+input order. It preserves the order and spelling of all retained list items. It changes only the
+entry named by `id` and entries named by distinguish operands. An entry is changed when its stored
+`status`, `key`, `meaning`, `reject`, or `distinguish` changes, before adding history. Each such
+entry gets exactly one `update` history item: with the operand `meaning`, the stored meaning before
+the operation as written, when its meaning changed, and the operand `status`, `deprecated`, when its
+status changed; otherwise with no operands, including an entry changed only by a reciprocal
 distinguish edit. Removing a relation stored only on the other entry changes only that other entry;
 it does not append history to an unchanged entry named by `id`.
 
-The proposed file is subject to Section 6.1's refusal 4, after the refusals above; failure
-writes nothing and gives no edit list. The edit list holds the occurrences of kind `reject`
+The proposed file is subject to refusal 4 of [common rules](#common-rules), after the refusals above;
+failure writes nothing and gives no edit list. The edit list holds the occurrences of kind `reject`
 of `id` whose variant came from a phrase in `addReject`, using the new file's matching.
 
 For example, `update` with `id: rendered-view`, `key: local`, and

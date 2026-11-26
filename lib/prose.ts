@@ -1,6 +1,6 @@
 /**
  * Prose of a document: runs of characters with source positions, suppression comments, tables,
- * and headings. See specs/terms.md, Sections 1.2, 3.1, 3.2, 3.3, and 6.8.
+ * and headings. See specs/terms.md#documents, specs/terms.md#prose, and specs/terms.md#import.
  *
  * Approach: the document is parsed with mdast (CommonMark plus the GFM table extension). mdast
  * gives the block and inline structure and exact UTF-16 source offsets of every node, but merges
@@ -49,7 +49,7 @@ export interface ProseRun {
 export interface ProseCell {
   readonly line: number;
   readonly column: number;
-  /** The cell text (Section 6.8): normalised, code span content and image descriptions included. */
+  /** The cell text (specs/terms.md#import): normalised, code span content and image descriptions included. */
   readonly text: string;
   /** Destinations of the links in the cell, in document order. */
   readonly links: readonly string[];
@@ -62,7 +62,7 @@ export interface ProseRow {
 
 export interface ProseTable {
   readonly line: number;
-  /** Whether the header cell texts are `Term`, `Meaning`, `Owner`, `Avoid or distinguish` (Section 6.8). */
+  /** Whether the header cell texts are `Term`, `Meaning`, `Owner`, `Avoid or distinguish` (specs/terms.md#import). */
   readonly thesaurus: boolean;
   readonly header: ProseRow;
   readonly body: readonly ProseRow[];
@@ -71,14 +71,14 @@ export interface ProseTable {
 export interface ProseHeading {
   readonly line: number;
   readonly column: number;
-  /** The heading text, as the cell text of Section 6.8. */
+  /** The heading text, as the cell text of specs/terms.md#import. */
   readonly text: string;
 }
 
 export interface ProseSuppression {
   readonly line: number;
   readonly column: number;
-  /** The target line; absent when no nonblank line follows the comment's block (Section 3.3). */
+  /** The target line; absent when no nonblank line follows the comment's block (specs/terms.md#suppression-comments). */
   readonly targetLine?: number;
   readonly valid: boolean;
   readonly code?: "P001" | "P002";
@@ -89,7 +89,7 @@ export interface ProseDocument {
   readonly headings: readonly ProseHeading[];
   readonly tables: readonly ProseTable[];
   readonly suppressions: readonly ProseSuppression[];
-  /** The raw values of the code spans of the document, in document order (Section 4.3). */
+  /** The raw values of the code spans of the document, in document order (specs/terms.md#uses). */
   readonly codeSpans: readonly string[];
 }
 
@@ -139,7 +139,7 @@ interface Ctx {
 }
 
 /**
- * A container enclosing a prose block (Section 3.2): its prefix is stripped from the start of a
+ * A container enclosing a prose block (specs/terms.md#prose-runs): its prefix is stripped from the start of a
  * continuation line before the prose resumes.
  */
 type Container =
@@ -227,7 +227,7 @@ function codeSpansOf(node: Nodes, out: string[]): void {
   }
 }
 
-/** The first nonblank line after the block, ignoring its enclosing quote markers (Section 3.3). */
+/** The first nonblank line after the block, ignoring its enclosing quote markers (specs/terms.md#suppression-comments). */
 function nextNonblankLine(
   text: string,
   after: number,
@@ -319,7 +319,7 @@ function containerCtx(ctx: Ctx, node: Nodes): Ctx {
 
 /**
  * The indentation of a list item's content from its enclosing container's content (CommonMark
- * 0.31.2, Section 5.2): the marker's width plus the columns that follow it, one when there are none
+ * 0.31.2, specs/terms.md#file-checks): the marker's width plus the columns that follow it, one when there are none
  * or more than four, the rest being content indentation.
  */
 function listItemIndent(t: string, offset: number, column: number): number {
@@ -366,7 +366,7 @@ function visitTable(ctx: Ctx, node: Table, doc: Document): void {
       const { line, column } = ctx.locate(offsetOf(cell.position?.start));
       const links: string[] = [];
       linkDestinations(ctx, cell.children, links);
-      // Section 3.2: the Term and Avoid or distinguish cells of a thesaurus table hold no prose.
+      // specs/terms.md#prose-runs: the Term and Avoid or distinguish cells of a thesaurus table hold no prose.
       const excluded = thesaurus && (c === 0 || c === 3);
       const items: ProseItem[] = [];
       inline(ctx, cell.children, "prose", items, excluded ? undefined : doc.suppressions);
@@ -673,7 +673,7 @@ function commentText(raw: string): string | undefined {
   return trimWhite(t.slice(4, -3));
 }
 
-/** Classifies a comment text: undefined when it is not a suppression comment (Section 3.3). */
+/** Classifies a comment text: undefined when it is not a suppression comment (specs/terms.md#suppression-comments). */
 function suppressionOf(text: string): { valid: boolean; code?: "P001" | "P002" } | undefined {
   if (!TERMS_IGNORE.test(text)) {
     return undefined;

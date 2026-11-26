@@ -1,5 +1,5 @@
 /**
- * The after-edit check (specs/terms-tool.md, Section 4): the effective setting (4.1) and the
+ * The after-edit check (specs/terms-tool.md#after-edit-check): the effective setting (4.1) and the
  * handler that checks a document the host's `edit` or `write` tool changed (4.3).
  */
 
@@ -13,7 +13,7 @@ import { parseTermsFile } from "./terms-file.ts";
 import { findingText } from "./text.ts";
 import { workspacePathOf, type WorkspaceAccess } from "./workspace.ts";
 
-/** The content of a tool result (specs/terms-tool.md, Section 4.3). */
+/** The content of a tool result (specs/terms-tool.md#checking-a-written-document). */
 export type ResultContent = ToolResultEvent["content"];
 
 /** The fields of a `tool_result` event the check reads. */
@@ -24,7 +24,7 @@ export interface ToolResultFields {
   readonly isError: boolean;
 }
 
-/** The inputs of the handler (specs/terms-tool.md, Section 4.3). */
+/** The inputs of the handler (specs/terms-tool.md#checking-a-written-document). */
 export interface AfterEditDependencies {
   readonly io: WorkspaceAccess;
   /** The user's home directory, for a leading `~`. */
@@ -34,7 +34,7 @@ export interface AfterEditDependencies {
 }
 
 /**
- * The effective after-edit setting of a workspace whose terms file exists (Section 4.1): the
+ * The effective after-edit setting of a workspace whose terms file exists (specs/terms-tool.md#effective-setting): the
  * file's `settings.checkAfterEdit` when present, else the configuration's, else off.
  */
 export function effectiveCheckAfterEdit(
@@ -45,7 +45,7 @@ export function effectiveCheckAfterEdit(
 }
 
 /**
- * The absolute target of an event's `path` (Section 4.3): one leading `@` removed, `~` or a
+ * The absolute target of an event's `path` (specs/terms-tool.md#checking-a-written-document): one leading `@` removed, `~` or a
  * leading `~/` read as `homeDir`, resolved against `cwd` when relative.
  */
 export function targetPath(raw: string, cwd: string, homeDir: string): string {
@@ -58,7 +58,7 @@ export function targetPath(raw: string, cwd: string, homeDir: string): string {
   return resolve(cwd, path);
 }
 
-/** The appended text of a check (Section 4.3): its header, then one line per finding. */
+/** The appended text of a check (specs/terms-tool.md#checking-a-written-document): its header, then one line per finding. */
 export function checkBlockText(path: string, findings: readonly ProseFinding[]): string {
   return [
     `Terms check of ${path}: ${findings.length} findings`,
@@ -67,7 +67,7 @@ export function checkBlockText(path: string, findings: readonly ProseFinding[]):
 }
 
 /**
- * The `tool_result` handler for `edit` and `write` (Section 4.3). It returns the event's content
+ * The `tool_result` handler for `edit` and `write` (specs/terms-tool.md#checking-a-written-document). It returns the event's content
  * with the check block appended when findings remain, and `undefined` (the result unchanged) in
  * every other case, a failure to run Git or read a file included.
  */
@@ -79,7 +79,7 @@ export function createAfterEdit(
     if (event.toolName !== "edit" && event.toolName !== "write") return;
     const raw = event.input.path;
     if (typeof raw !== "string") return;
-    // Only a `.md` target can be a document, so nothing else is looked at (terms.md, Section 1.2).
+    // Only a `.md` target can be a document, so nothing else is looked at (specs/terms.md#documents).
     const target = targetPath(raw, cwd, dependencies.homeDir);
     if (!basename(target).endsWith(".md")) return;
     try {

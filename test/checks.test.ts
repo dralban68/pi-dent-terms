@@ -51,7 +51,7 @@ function check(termsText: string, docs: Record<string, string>): WorkspaceCheck 
   return checkWorkspace(bytes(termsText), new Map(Object.entries(docs)));
 }
 
-/** The findings as their texts (Section 5.1), in the order given. */
+/** The findings as their texts (specs/terms.md#findings), in the order given. */
 function texts(findings: readonly Finding[]): string[] {
   return findings.map(findingText);
 }
@@ -820,7 +820,7 @@ test("3.3 another nonblank comment after a standalone comment is the target, not
 // 4.3 Uses by code span, and 5.2 local and external owner checks
 // ---------------------------------------------------------------------------------------------
 
-/** The check of a workspace with external owner texts (terms.md, Section 1.2). */
+/** The check of a workspace with external owner texts (specs/terms.md#documents). */
 function checkWith(
   termsText: string,
   docs: Record<string, string>,
