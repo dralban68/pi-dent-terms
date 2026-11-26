@@ -126,7 +126,8 @@ function deriveKeys(entries: readonly Entry[], documents: ReadonlyMap<string, st
       documents.has(entry.owner) &&
       paths?.size === 1 &&
       paths.has(entry.owner);
-    return { ...entry, key: local ? "local" : "shared" };
+    if (local) return { ...entry, key: "local" };
+    return { ...entry, key: paths?.size === 1 ? "confusable" : "shared" };
   });
 }
 

@@ -606,8 +606,9 @@ one active entry, the entries placed in ascending `id` order:
 
 The operation MUST set an imported entry's `key` to `local` when its owner is a workspace
 document and the set of workspace documents that use the entry ([uses](#uses)), computed in the
-proposed file's matching, is exactly that owner. Otherwise it MUST set `key` to `shared`;
-an external owner always gives `shared`. The operation also gives the ids assigned `local`,
+proposed file's matching, is exactly that owner; else to `confusable` when that set holds exactly
+one document; otherwise to `shared`. An external owner never gives `local`, and is not a use. The
+operation also gives the ids assigned `local`,
 in ascending `id` order, an empty list when none qualify.
 
 The owner path of a row is the destination of the first link other than an autolink in its Owner

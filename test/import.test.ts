@@ -52,9 +52,10 @@ for (const [name, owner, ownerText, otherText, key] of [
   ["only its owner uses it", "owner.md", "Alpha", "", "local"],
   ["only its owner uses it in a code span", "owner.md", "`Alpha`", "", "local"],
   ["its owner and another document use it", "owner.md", "Alpha", "Alpha", "shared"],
-  ["only another document uses it", "owner.md", "", "Alpha", "shared"],
+  ["only another document uses it", "owner.md", "", "Alpha", "confusable"],
   ["no document uses it", "owner.md", "", "", "shared"],
-  ["an external owner has a workspace use", "../owner.md", "Alpha", "", "shared"],
+  ["an external owner has one workspace use", "../owner.md", "Alpha", "", "confusable"],
+  ["an external owner has two workspace uses", "../owner.md", "Alpha", "Alpha", "shared"],
 ] as const) {
   test(`6.8 derives ${key} when ${name}`, () => {
     const source = `# Concepts\n\n${HEADER}| Alpha | A concept. | ${owner} | |\n`;
@@ -111,7 +112,7 @@ test("6.8 imports the rows of every thesaurus table in document order", () => {
     meaning: The tool.
     owner: specs/terms-tool.md
     group: Tool
-    key: shared
+    key: confusable
     status: active
     distinguish:
       - terms-file
