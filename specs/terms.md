@@ -716,6 +716,10 @@ item whose `meaning` is the old text.
   base form, and whether a `meaning` is one sentence are not checked.
 - An `id` removed from the terms file by hand cannot be told from one never used, so its reuse
   is not detected.
+- No operation removes or rewrites a history item, and a hand edit of the terms file is outside
+  this specification, so a value a history item records, such as a stale fixture id or a personal
+  path, stays in the file. Whether a redact operation, or a rule admitting hand redaction of a
+  history item, should cover this is open.
 - Text in another Unicode normalisation form than the phrase it spells does not match it.
 - A hyphen is not a word character: `workspace` is found in `workspace-relative`.
 - A label written in upper case throughout, as in a heading set in capitals, is not found; nor is
@@ -742,8 +746,8 @@ item whose `meaning` is the old text.
   reported.
 - A file `git ls-files` lists but that cannot be read, or is not UTF-8, is not a document and is
   not reported.
-- The version of Git whose `ls-files` and `rev-parse` behaviour Section 1 relies on is not
-  specified.
+- The version of Git whose `ls-files` and `rev-parse` behaviour [workspace](#workspace) relies on
+  is not specified.
 - The names the library exports are not specified.
 - An external owner whose file is missing or unreadable gives no finding, so a wrong external
   owner path is not reported.
