@@ -339,7 +339,7 @@ terms:
         op: add
   - id: host
     label: host
-    meaning: The pi process and extension API pi-dent runs in
+    meaning: The pi process and extension API an extension runs in
     owner: "../pi-dent-agent/specs/config-file.md"
     group: Host and configuration
     key: shared
@@ -347,6 +347,9 @@ terms:
     history:
       - date: 2026-11-26
         op: add
+      - date: 2026-11-26
+        op: update
+        meaning: The pi process and extension API pi-dent runs in
   - id: introduced-finding
     label: introduced finding
     meaning: A finding of the workspace that the base workspace of a change set does not account for
