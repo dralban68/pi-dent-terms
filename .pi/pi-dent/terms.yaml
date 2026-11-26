@@ -1,4 +1,26 @@
 terms:
+  - id: action
+    label: action
+    meaning: "What a Terms call does: find, check, or one of the operations"
+    owner: specs/terms-tool.md
+    group: Tool and extension
+    key: local
+    status: active
+    distinguish:
+      - operation
+    history:
+      - date: 2026-11-26
+        op: add
+  - id: active-entry
+    label: active entry
+    meaning: "An entry whose status is active, whose label, forms, and reject phrases the checks match"
+    owner: specs/terms.md
+    group: Entries
+    key: shared
+    status: active
+    history:
+      - date: 2026-11-26
+        op: add
   - id: after-edit-check
     label: after-edit check
     meaning: "The prose checks the extension runs on a document that the host's edit or write tool changed"
@@ -10,6 +32,90 @@ terms:
       - date: 2026-11-14
         op: import
         from: specs/thesaurus.md
+  - id: barrier
+    label: barrier
+    meaning: "The mark a code span, raw HTML, an autolink, or an image leaves in a prose run, across which no phrase is found"
+    owner: specs/terms.md
+    group: Prose and checks
+    key: local
+    status: active
+    history:
+      - date: 2026-11-26
+        op: add
+  - id: base-count
+    label: base count
+    meaning: The number of findings of the base workspace that a group of findings is matched against
+    owner: specs/terms.md
+    group: Checks
+    key: local
+    status: active
+    history:
+      - date: 2026-11-26
+        op: add
+  - id: base-path
+    label: base path
+    meaning: "A change's path in the base workspace: its from, else its path"
+    owner: specs/terms.md
+    group: Checks
+    key: shared
+    status: active
+    history:
+      - date: 2026-11-26
+        op: add
+  - id: base-text
+    label: base text
+    meaning: "A change's text before the change, without a leading byte order mark"
+    owner: specs/terms.md
+    group: Checks
+    key: local
+    status: active
+    distinguish:
+      - current-text
+    history:
+      - date: 2026-11-26
+        op: add
+  - id: base-workspace
+    label: base workspace
+    meaning: The workspace with each change of a change set undone
+    owner: specs/terms.md
+    group: Checks
+    key: local
+    status: active
+    history:
+      - date: 2026-11-26
+        op: add
+  - id: canonical-form
+    label: canonical form
+    meaning: "The one text of the terms file that every operation writes, with fields and items in a fixed order"
+    owner: specs/terms.md
+    group: Entries
+    key: local
+    status: active
+    history:
+      - date: 2026-11-26
+        op: add
+  - id: capitalised-variant
+    label: capitalised variant
+    meaning: The variant of a string whose first lowercase letter is made uppercase
+    owner: specs/terms.md
+    group: Prose and checks
+    key: local
+    status: active
+    history:
+      - date: 2026-11-26
+        op: add
+      - date: 2026-11-26
+        op: update
+  - id: cell-text
+    label: cell text
+    meaning: "A table cell's inline content as plain text, normalised"
+    owner: specs/terms.md
+    group: Operations
+    key: local
+    status: active
+    history:
+      - date: 2026-11-26
+        op: add
   - id: change-set
     label: change set
     meaning: "The caller-supplied list of changed files, each with its text before the change, that describes how the workspace differs from its base"
@@ -34,10 +140,46 @@ terms:
     history:
       - date: 2026-11-14
         op: add
+  - id: child-session
+    label: child session
+    meaning: The isolated in-process session one dispatch runs in
+    owner: "../pi-dent-agent/specs/agent-tool.md"
+    group: Host and configuration
+    key: confusable
+    status: active
+    distinguish:
+      - session
+    history:
+      - date: 2026-11-26
+        op: add
+  - id: current-text
+    label: current text
+    meaning: The text of a changed file in the workspace as it is now
+    owner: specs/terms.md
+    group: Checks
+    key: shared
+    status: active
+    history:
+      - date: 2026-11-26
+        op: add
+  - id: deprecated-entry
+    label: deprecated entry
+    meaning: "An entry whose status is deprecated, kept for its id, whose label and forms give deprecated occurrences"
+    owner: specs/terms.md
+    group: Entries
+    key: local
+    status: active
+    distinguish:
+      - active-entry
+    history:
+      - date: 2026-11-26
+        op: add
+      - date: 2026-11-26
+        op: update
   - id: diagnostic
     label: diagnostic
-    meaning: One message reported to the user about a configuration problem
-    owner: specs/terms-tool.md
+    meaning: "One message reported to the user about a configuration, discovery, or catalog problem, or about a failure at run time that has no tool result to carry it"
+    owner: "../pi-dent-agent/specs/config-file.md"
     group: Tool and extension
     key: shared
     status: active
@@ -47,6 +189,13 @@ terms:
       - date: 2026-11-14
         op: import
         from: specs/thesaurus.md
+      - date: 2026-11-26
+        op: update
+        meaning: One message reported to the user about a configuration problem
+      - date: 2026-11-26
+        op: reown
+        from: specs/terms-tool.md
+        to: "../pi-dent-agent/specs/config-file.md"
   - id: distinguish-relation
     label: distinguish relation
     meaning: The pairing of two entries whose concepts a reader confuses
@@ -82,6 +231,16 @@ terms:
       - date: 2026-11-14
         op: import
         from: specs/thesaurus.md
+  - id: effective-setting
+    label: effective setting
+    meaning: "Whether the after-edit check is on for a workspace: its terms file's setting, else the user's configuration"
+    owner: specs/terms-tool.md
+    group: Tool and extension
+    key: shared
+    status: active
+    history:
+      - date: 2026-11-26
+        op: add
   - id: entry
     label: entry
     meaning: The record of one concept in the terms file
@@ -95,6 +254,38 @@ terms:
       - date: 2026-11-14
         op: import
         from: specs/thesaurus.md
+  - id: extension-instance
+    label: extension instance
+    meaning: "One call of pi-dent's extension factory"
+    owner: "../pi-dent-agent/specs/billing.md"
+    group: Host and configuration
+    key: confusable
+    status: active
+    history:
+      - date: 2026-11-26
+        op: add
+  - id: external-owner
+    label: external owner
+    meaning: "An owner path with leading ../ segments, naming a file outside the workspace"
+    owner: specs/terms.md
+    group: Workspace
+    key: shared
+    status: active
+    distinguish:
+      - owner-path
+    history:
+      - date: 2026-11-26
+        op: add
+  - id: external-owner-text
+    label: external owner text
+    meaning: The text of an external owner that the extension supplies to the library for the owner checks
+    owner: specs/terms.md
+    group: Workspace
+    key: shared
+    status: active
+    history:
+      - date: 2026-11-26
+        op: add
   - id: file-check
     label: file check
     meaning: A check of the terms file and of its entries against the documents
@@ -136,6 +327,26 @@ terms:
       - date: 2026-11-14
         op: import
         from: specs/thesaurus.md
+  - id: history-item
+    label: history item
+    meaning: "The record of one operation in an entry's history: its date, its op, and its operands"
+    owner: specs/terms.md
+    group: Entries
+    key: local
+    status: active
+    history:
+      - date: 2026-11-26
+        op: add
+  - id: host
+    label: host
+    meaning: The pi process and extension API pi-dent runs in
+    owner: "../pi-dent-agent/specs/config-file.md"
+    group: Host and configuration
+    key: shared
+    status: active
+    history:
+      - date: 2026-11-26
+        op: add
   - id: introduced-finding
     label: introduced finding
     meaning: A finding of the workspace that the base workspace of a change set does not account for
@@ -147,6 +358,18 @@ terms:
       - finding
     history:
       - date: 2026-11-14
+        op: add
+  - id: invoking-session
+    label: invoking session
+    meaning: The session whose model made a tool call
+    owner: "../pi-dent-agent/specs/task.md"
+    group: Host and configuration
+    key: confusable
+    status: active
+    distinguish:
+      - session
+    history:
+      - date: 2026-11-26
         op: add
   - id: label
     label: label
@@ -161,6 +384,63 @@ terms:
       - date: 2026-11-14
         op: import
         from: specs/thesaurus.md
+  - id: label-occurrence
+    label: label occurrence
+    meaning: "An occurrence of an entry's label or form that starts on a changed line, reported with the entry's meaning"
+    owner: specs/terms.md
+    group: Checks
+    key: shared
+    status: active
+    distinguish:
+      - occurrence
+    history:
+      - date: 2026-11-26
+        op: add
+  - id: layer
+    label: layer
+    meaning: One of the configuration file positions merged into the configuration
+    owner: "../pi-dent-agent/specs/config-file.md"
+    group: Host and configuration
+    key: confusable
+    status: active
+    history:
+      - date: 2026-11-26
+        op: add
+  - id: line-pairing
+    label: line pairing
+    meaning: "The longest list of pairs of equal lines of a change's base text and current text, both ascending"
+    owner: specs/terms.md
+    group: Checks
+    key: shared
+    status: active
+    history:
+      - date: 2026-11-26
+        op: add
+      - date: 2026-11-26
+        op: update
+  - id: model-facing-text
+    label: model-facing text
+    meaning: "A text of the Terms tool that the model reads: its description, prompt snippet, or a parameter description"
+    owner: specs/terms-tool.md
+    group: Tool and extension
+    key: local
+    status: active
+    history:
+      - date: 2026-11-26
+        op: add
+  - id: normalise
+    label: normalise
+    meaning: To replace each maximal run of white space in a string with one space and remove leading and trailing white space
+    owner: specs/terms.md
+    group: Prose and checks
+    key: shared
+    status: active
+    forms:
+      - normalised
+      - normalisation
+    history:
+      - date: 2026-11-26
+        op: add
   - id: occurrence
     label: occurrence
     meaning: A place in prose where a phrase of an entry is found
@@ -185,6 +465,82 @@ terms:
       - date: 2026-11-14
         op: import
         from: specs/thesaurus.md
+  - id: owner-path
+    label: owner path
+    meaning: "The path naming an entry's owner: a workspace path ending with .md, or one with leading ../ segments"
+    owner: specs/terms.md
+    group: Workspace
+    key: shared
+    status: active
+    distinguish:
+      - workspace-path
+    history:
+      - date: 2026-11-26
+        op: add
+  - id: owning-layer
+    label: owning layer
+    meaning: The layer a configuration key is attributed to
+    owner: "../pi-dent-agent/specs/config-file.md"
+    group: Host and configuration
+    key: confusable
+    status: active
+    distinguish:
+      - layer
+    history:
+      - date: 2026-11-26
+        op: add
+  - id: parameter-schema
+    label: parameter schema
+    meaning: The schema of the parameters of a Terms call
+    owner: specs/terms-tool.md
+    group: Tool and extension
+    key: local
+    status: active
+    history:
+      - date: 2026-11-26
+        op: add
+  - id: phrase
+    label: phrase
+    meaning: "A trimmed string on one line holding a letter, mark, or digit, such as a label, form, or reject phrase"
+    owner: specs/terms.md
+    group: Entries
+    key: shared
+    status: active
+    history:
+      - date: 2026-11-26
+        op: add
+  - id: pi-dent-conf
+    label: pi-dent.conf
+    meaning: "pi-dent's JSONC configuration file, read from the global and the project layer directory and merged deeply"
+    owner: "../pi-dent-agent/specs/config-file.md"
+    group: Host and configuration
+    key: confusable
+    status: active
+    distinguish:
+      - terms-file
+    history:
+      - date: 2026-11-26
+        op: add
+  - id: plural
+    label: plural
+    meaning: The variant of a phrase whose last word the plural rules change
+    owner: specs/terms.md
+    group: Prose and checks
+    key: shared
+    status: active
+    history:
+      - date: 2026-11-26
+        op: add
+  - id: proposed-file
+    label: proposed file
+    meaning: The terms file text an operation builds and checks before it writes it
+    owner: specs/terms.md
+    group: Operations
+    key: local
+    status: active
+    history:
+      - date: 2026-11-26
+        op: add
   - id: prose
     label: prose
     meaning: "The text of a document's headings, paragraphs, and table cells that the checks read"
@@ -196,6 +552,16 @@ terms:
       - date: 2026-11-14
         op: import
         from: specs/thesaurus.md
+  - id: prose-block
+    label: prose block
+    meaning: "A heading, paragraph, or table cell of a document whose inline content gives one prose run"
+    owner: specs/terms.md
+    group: Prose and checks
+    key: local
+    status: active
+    history:
+      - date: 2026-11-26
+        op: add
   - id: prose-check
     label: prose check
     meaning: A check of the occurrences and suppression comments of one document
@@ -210,6 +576,38 @@ terms:
       - date: 2026-11-14
         op: import
         from: specs/thesaurus.md
+  - id: prose-run
+    label: prose run
+    meaning: "The characters of one prose block, each with the position of its source text, and its barriers"
+    owner: specs/terms.md
+    group: Prose and checks
+    key: local
+    status: active
+    distinguish:
+      - prose
+    history:
+      - date: 2026-11-26
+        op: add
+  - id: refusal
+    label: refusal
+    meaning: The text an operation gives instead of a new terms file when one of its rules forbids the change
+    owner: specs/terms.md
+    group: Operations
+    key: shared
+    status: active
+    history:
+      - date: 2026-11-26
+        op: add
+  - id: region
+    label: region
+    meaning: "The line numbers of a text before the first pair, between two consecutive pairs, or after the last pair of a line pairing"
+    owner: specs/terms.md
+    group: Checks
+    key: local
+    status: active
+    history:
+      - date: 2026-11-26
+        op: add
   - id: reject-candidate
     label: reject candidate
     meaning: An item of an imported table that import leaves for the agent to classify
@@ -257,6 +655,46 @@ terms:
         from: specs/thesaurus.md
       - date: 2026-11-14
         op: update
+  - id: result-text
+    label: result text
+    meaning: The one text block a Terms call returns
+    owner: specs/terms-tool.md
+    group: Tool and extension
+    key: local
+    status: active
+    history:
+      - date: 2026-11-26
+        op: add
+  - id: root-key
+    label: root key
+    meaning: "A top-level key of pi-dent.conf, owned by the pi-dent spec or sibling package that defines its value"
+    owner: "../pi-dent-agent/specs/config-file.md"
+    group: Host and configuration
+    key: shared
+    status: active
+    history:
+      - date: 2026-11-26
+        op: add
+  - id: section
+    label: section
+    meaning: A heading of a Markdown file together with the text and subsections under it.
+    owner: "../pi-dent-markdown/specs/markdown-tool.md"
+    group: Host and configuration
+    key: shared
+    status: active
+    history:
+      - date: 2026-11-26
+        op: add
+  - id: session
+    label: session
+    meaning: "One conversation of the host, run by its own agent loop and kept in a session file"
+    owner: "../pi-dent-agent/specs/session-store.md"
+    group: Host and configuration
+    key: shared
+    status: active
+    history:
+      - date: 2026-11-26
+        op: add
   - id: suggested-text
     label: suggested text
     meaning: The text an edit list proposes in place of an occurrence
@@ -315,6 +753,51 @@ terms:
         from: specs/thesaurus.md
       - date: 2026-11-14
         op: update
+  - id: thesaurus-table
+    label: thesaurus table
+    meaning: "A document table with the columns Term, Meaning, Owner, and Avoid or distinguish, from which import builds entries"
+    owner: specs/terms.md
+    group: Operations
+    key: local
+    status: active
+    distinguish:
+      - terms-file
+    history:
+      - date: 2026-11-26
+        op: add
+  - id: tool-error
+    label: tool error
+    meaning: A tool result with isError true
+    owner: "../pi-dent-agent/specs/task.md"
+    group: Host and configuration
+    key: confusable
+    status: active
+    distinguish:
+      - tool-result
+      - diagnostic
+    history:
+      - date: 2026-11-26
+        op: add
+  - id: tool-result
+    label: tool result
+    meaning: "The result a tool call returns to the model: its content, details and error flag"
+    owner: "../pi-dent-agent/specs/task.md"
+    group: Host and configuration
+    key: confusable
+    status: active
+    history:
+      - date: 2026-11-26
+        op: add
+  - id: unknown-key-rule
+    label: unknown-key rule
+    meaning: The handling of an unknown key in a defined configuration object
+    owner: "../pi-dent-agent/specs/config-file.md"
+    group: Host and configuration
+    key: shared
+    status: active
+    history:
+      - date: 2026-11-26
+        op: add
   - id: use
     label: use
     meaning: "A document's holding an occurrence of an active entry's label or form"
@@ -328,6 +811,38 @@ terms:
       - date: 2026-11-14
         op: import
         from: specs/thesaurus.md
+  - id: variant
+    label: variant
+    meaning: "A normalised string that an entry's label, form, or reject phrase gives, with its kind, for matching to find in prose"
+    owner: specs/terms.md
+    group: Prose and checks
+    key: shared
+    status: active
+    distinguish:
+      - form
+    history:
+      - date: 2026-11-26
+        op: add
+  - id: white-space
+    label: white space
+    meaning: A character with the Unicode property White_Space
+    owner: specs/terms.md
+    group: Prose and checks
+    key: shared
+    status: active
+    history:
+      - date: 2026-11-26
+        op: add
+  - id: word-character
+    label: word character
+    meaning: "A character of Unicode general category L, M, or N"
+    owner: specs/terms.md
+    group: Prose and checks
+    key: local
+    status: active
+    history:
+      - date: 2026-11-26
+        op: add
   - id: workspace
     label: workspace
     meaning: The Git working tree whose documents and terms file the checks read
