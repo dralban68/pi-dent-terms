@@ -12,8 +12,21 @@
 import type { AgentToolResult, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type, type Static } from "typebox";
 
-import { checkWorkspace, isExternalOwner } from "./checks.ts";
-import { checkChanges, validateChanges, type Change, type LabelOccurrence } from "./changes.ts";
+import {
+  checkDocuments,
+  checkWorkspace,
+  entryUses,
+  isExternalOwner,
+  type EntryUse,
+  type RepeatedCodeSpan,
+} from "./checks.ts";
+import {
+  checkChanges,
+  isWorkspacePath,
+  validateChanges,
+  type Change,
+  type LabelOccurrence,
+} from "./changes.ts";
 import {
   runOperation,
   type Edit,
@@ -38,7 +51,7 @@ import { TermsError, type WorkspaceAccess } from "./workspace.ts";
 // ---------------------------------------------------------------------------
 
 /** The model-facing `description` of the tool (specs/terms-tool.md#model-facing-texts). */
-export const TERMS_DESCRIPTION = `Manage this workspace's thesaurus in .pi/pi-dent/terms.yaml, one preferred label per concept and no synonyms, and check the workspace's Markdown documents against it. find looks entries up by id, label, reject phrase, form, or meaning, optionally filtered by status, key, group, or owner (a filter alone lists every entry it admits), and lists each match with its meaning, status, owner, and related entries; use it to learn what a term means and before writing a domain term you are unsure of. check reports findings for the terms file and for every Markdown document not ignored by git; with changes, each the changed file's path, its text before the change (null when new), and from when moved, it reports only the findings the changes introduced and lists label occurrences on changed lines, to confirm each means its entry; list every file you changed, .pi/pi-dent/terms.yaml included after an operation, and keep each before text the same across checks. add, update, rename, merge, split, deprecate, and reown change the terms file and record the change in each changed entry's history; ids are never removed. update changes an active entry's key, meaning, reject phrases, or symmetric distinguish relations, recording a replaced meaning in history, and with status active returns a deprecated entry to active; give at least one effective change. local entries are used only by their owner. An entire normalised code span matching an active label or form, or its capitalised variant, counts as a use, never an occurrence to rewrite. Owners can be workspace-relative paths with leading ../ for external files. import fills an empty terms file from a Markdown table with the columns Term, Meaning, Owner, and Avoid or distinguish. No action edits a document: the result lists the occurrences to rewrite, with a suggested text where there is one; apply them with your edit tool. To keep one occurrence on purpose, put <!-- terms-ignore P001: reason --> (or P002) on its line or as a standalone comment before it; a standalone comment targets the first nonblank line after its block.`;
+export const TERMS_DESCRIPTION = `Manage this workspace's thesaurus in .pi/pi-dent/terms.yaml, one preferred label per concept and no synonyms, and check the workspace's Markdown documents against it. find looks entries up by id, label, reject phrase, form, or meaning, optionally filtered by status, key, group, or owner (a filter alone lists every entry it admits), and lists each match with its meaning, status, owner, and related entries; use it to learn what a term means and before writing a domain term you are unsure of; with uses: true, it also lists each match's prose occurrences and code-span uses with line, column, and enclosing heading. check reports findings for the terms file and for every Markdown document not ignored by git, plus repeated unregistered code spans as advisory candidates; with paths, it runs prose checks on those documents only; with changes, each the changed file's path, its text before the change (null when new), and from when moved, it reports only the findings the changes introduced and lists label occurrences on changed lines, to confirm each means its entry; list every file you changed, .pi/pi-dent/terms.yaml included after an operation, and keep each before text the same across checks. add, update, rename, merge, split, deprecate, and reown change the terms file and record the change in each changed entry's history; ids are never removed. update changes an active entry's key, meaning, reject phrases, or symmetric distinguish relations, recording a replaced meaning in history, and with status active returns a deprecated entry to active; give at least one effective change. local entries are used only by their owner. An entire normalised code span matching an active label or form, or its capitalised variant, counts as a use, never an occurrence to rewrite. Owners can be workspace-relative paths with leading ../ for external files. import fills an empty terms file from a Markdown table with the columns Term, Meaning, Owner, and Avoid or distinguish. No action edits a document: the result lists the occurrences to rewrite, with a suggested text where there is one; apply them with your edit tool. To keep one occurrence on purpose, put <!-- terms-ignore P001: reason --> (or P002) on its line or as a standalone comment before it; a standalone comment targets the first nonblank line after its block.`;
 
 /** The model-facing `promptSnippet` of the tool (specs/terms-tool.md#model-facing-texts). */
 export const TERMS_PROMPT_SNIPPET = "Look up, check, and change the workspace's thesaurus of terms";
@@ -49,6 +62,7 @@ const ACTION_DESCRIPTION =
 const FIELD_DESCRIPTIONS = {
   query:
     "For find: text to look for in ids, labels, reject phrases, forms, and meanings, ignoring case; optional when a filter (status, key, group, owner) is given.",
+  uses: "For find: when true, list each match's prose occurrences and code-span uses with line, column, and enclosing heading.",
   id: 'The entry\'s id, a lowercase slug such as "rendered-view"; for add, the new id.',
   label: "For add and rename: the one preferred term, in base form, lowercase unless a name.",
   meaning: "For add (required) or update (optional): one sentence saying what the concept is.",
@@ -74,6 +88,8 @@ const FIELD_DESCRIPTIONS = {
   path: "For import: the workspace-relative path of the Markdown thesaurus.",
   changes:
     "For check: the changed files, each { path, before, from }: before is the text before the change, null for a new file; from is the old path of a moved file.",
+  paths:
+    "For check: workspace paths of Markdown documents to prose-check alone; mutually exclusive with changes.",
 } as const;
 
 const optionalString = (description: string) =>
@@ -101,6 +117,9 @@ export const TermsSchema = Type.Object(
       { description: ACTION_DESCRIPTION },
     ),
     query: optionalString(FIELD_DESCRIPTIONS.query),
+    uses: Type.Optional(
+      Type.Union([Type.Boolean(), Type.Null()], { description: FIELD_DESCRIPTIONS.uses }),
+    ),
     id: optionalString(FIELD_DESCRIPTIONS.id),
     label: optionalString(FIELD_DESCRIPTIONS.label),
     meaning: optionalString(FIELD_DESCRIPTIONS.meaning),
@@ -152,6 +171,7 @@ export const TermsSchema = Type.Object(
         { description: FIELD_DESCRIPTIONS.changes },
       ),
     ),
+    paths: optionalStrings(FIELD_DESCRIPTIONS.paths),
   },
   { additionalProperties: false },
 );
@@ -167,6 +187,7 @@ export type OperationAction = Exclude<Action, "find" | "check">;
 /** The parameter fields, in the table order of specs/terms-tool.md#parameter-schema. */
 type Field =
   | "query"
+  | "uses"
   | "id"
   | "label"
   | "meaning"
@@ -185,10 +206,12 @@ type Field =
   | "reason"
   | "replacedBy"
   | "path"
-  | "changes";
+  | "changes"
+  | "paths";
 
 const FIELDS: readonly Field[] = [
   "query",
+  "uses",
   "id",
   "label",
   "meaning",
@@ -208,6 +231,7 @@ const FIELDS: readonly Field[] = [
   "replacedBy",
   "path",
   "changes",
+  "paths",
 ];
 
 const STRING_FIELDS: readonly Field[] = [
@@ -230,12 +254,13 @@ const LIST_FIELDS = [
   "forms",
   "into",
   "replacedBy",
+  "paths",
 ] as const;
 
 /** The fields each action accepts (specs/terms-tool.md#parameter-schema). */
 const ACCEPTS: Record<Action, readonly Field[]> = {
-  find: ["query", "status", "key", "group", "owner"],
-  check: ["changes"],
+  find: ["query", "uses", "status", "key", "group", "owner"],
+  check: ["changes", "paths"],
   add: ["id", "label", "meaning", "owner", "group", "key", "reject", "distinguish", "forms"],
   update: [
     "id",
@@ -277,6 +302,7 @@ const REQUIRED: Record<Action, readonly Field[]> = {
 interface Args {
   readonly action: Action;
   readonly query?: string | undefined;
+  readonly uses?: boolean | undefined;
   readonly id?: string | undefined;
   readonly label?: string | undefined;
   readonly meaning?: string | undefined;
@@ -296,6 +322,7 @@ interface Args {
   readonly replacedBy?: readonly string[] | undefined;
   readonly path?: string | undefined;
   readonly changes?: readonly Change[] | undefined;
+  readonly paths?: readonly string[] | undefined;
 }
 
 /** Removes leading and trailing white space (specs/terms.md#phrases). */
@@ -326,6 +353,7 @@ export function cleanArgs(params: TermsParams): Args {
   return {
     action: params.action,
     query: trimmedText(params.query),
+    uses: given(params.uses),
     id: trimmedText(params.id),
     label: trimmedText(params.label),
     meaning: trimmedText(params.meaning),
@@ -349,6 +377,7 @@ export function cleanArgs(params: TermsParams): Args {
       before: change.before,
       ...(change.from == null ? {} : { from: trimmed(change.from) }),
     })),
+    paths: list(params.paths),
   };
 }
 
@@ -390,7 +419,27 @@ export function validate(args: Args): string | undefined {
   if (action === "update" && args.status === "deprecated") {
     return "update takes status active only; use deprecate";
   }
-  return args.changes === undefined ? undefined : validateChanges(args.changes);
+  if (args.changes !== undefined) {
+    const problem = validateChanges(args.changes);
+    if (problem !== undefined) return problem;
+  }
+  if (action === "check" && args.paths !== undefined && args.changes !== undefined) {
+    return "check takes paths or changes, not both";
+  }
+  if (args.paths !== undefined) {
+    if (args.paths.length === 0) return "paths must hold at least one path";
+    const seen = new Set<string>();
+    for (const [i, p] of args.paths.entries()) {
+      if (!p.endsWith(".md") || !isWorkspacePath(p)) {
+        return `paths[${i}] must be a workspace path ending with .md`;
+      }
+      if (seen.has(p)) {
+        return `paths[${i}] repeats ${quote(p)}`;
+      }
+      seen.add(p);
+    }
+  }
+  return undefined;
 }
 
 /** A value that validation has shown to be present. */
@@ -423,7 +472,11 @@ export interface EditDetail {
 
 /** The details of a result (specs/terms-tool.md#actions). */
 export type TermsDetails =
-  | { readonly action: "find"; readonly ids: readonly string[] }
+  | {
+      readonly action: "find";
+      readonly ids: readonly string[];
+      readonly uses?: readonly EntryUse[];
+    }
   | {
       readonly action: "check";
       readonly findings: readonly FindingDetail[];
@@ -431,6 +484,7 @@ export type TermsDetails =
         LabelOccurrence,
         "id" | "path" | "line" | "column" | "text"
       >[];
+      readonly candidates?: readonly RepeatedCodeSpan[];
     }
   | {
       readonly action: OperationAction;
@@ -499,24 +553,34 @@ export async function runTerms(
 async function perform(args: Args, dependencies: TermsDependencies): Promise<TermsOutcome> {
   const { cwd, io, signal } = dependencies;
   const root = await io.root(cwd, signal);
-  const documents: ReadonlyMap<string, string> =
-    args.action === "find" ? new Map() : await io.documents(root, signal);
   const bytes = await io.readTerms(root);
 
   if (args.action === "find") {
     if (bytes === undefined) return failure(NO_TERMS_FILE);
-    return find(args, parseTermsFile(bytes));
+    const docs = args.uses === true ? await io.documents(root, signal) : undefined;
+    return find(args, parseTermsFile(bytes), docs);
   }
   if (args.action === "check") {
     if (bytes === undefined) return failure(NO_TERMS_FILE);
+    if (args.paths !== undefined) {
+      const targeted = new Map<string, string>();
+      for (const path of args.paths) {
+        const text = await io.document(root, path, signal);
+        if (text === undefined) return failure(`${path} is not a document`);
+        targeted.set(path, text);
+      }
+      return checkPaths(bytes, targeted);
+    }
+    const documents = await io.documents(root, signal);
     return check(bytes, documents, await gatherExternalOwners(bytes, root, io), args.changes);
   }
+  const documents = await io.documents(root, signal);
   return operate(args, args.action, root, bytes, documents, dependencies);
 }
 
 // --- find (specs/terms-tool.md#find) ----------------------------------------------------
 
-function find(args: Args, terms: TermsFile): TermsOutcome {
+function find(args: Args, terms: TermsFile, documents?: ReadonlyMap<string, string>): TermsOutcome {
   const query = args.query === undefined ? undefined : normalise(args.query);
   const group = args.group === undefined ? undefined : normalise(args.group);
   const byId = new Map<string, Entry>(
@@ -527,18 +591,33 @@ function find(args: Args, terms: TermsFile): TermsOutcome {
     .filter((entry) => matches(entry, args, query, group));
   const ordered = query === undefined ? matching.toSorted(byIdOrder) : labelFirst(matching, query);
   const search = searchText(args, query, group);
+  const includeUses = args.uses === true && documents !== undefined;
+  const usesById =
+    includeUses && ordered.length > 0
+      ? entryUses(terms, documents, new Set(ordered.map((entry) => entry.id)))
+      : new Map<string, EntryUse[]>();
 
   const lines: string[] = [];
   if (ordered.length === 0) {
     lines.push(`No entry matches ${search}`);
   } else {
     lines.push(`${ordered.length} entries match ${search}:`);
-    for (const entry of ordered) lines.push(...entryLines(entry, terms, byId));
+    for (const entry of ordered) {
+      lines.push(
+        ...entryLines(entry, terms, byId, includeUses ? (usesById.get(entry.id) ?? []) : undefined),
+      );
+    }
   }
   if (terms.t001.length > 0) {
     lines.push(`${TERMS_PATH} has ${terms.t001.length} T001 findings; run check`);
   }
-  return success(lines, { action: "find", ids: ordered.map((entry) => entry.id) });
+  const ids = ordered.map((entry) => entry.id);
+  return success(
+    lines,
+    includeUses
+      ? { action: "find", ids, uses: ordered.flatMap((entry) => usesById.get(entry.id) ?? []) }
+      : { action: "find", ids },
+  );
 }
 
 /** True when every condition of specs/terms-tool.md#find that is present holds for an entry. */
@@ -594,7 +673,12 @@ function searchTexts(entry: Entry): string[] {
 }
 
 /** The lines of one matching entry: its header, then its indented details (specs/terms-tool.md#find). */
-function entryLines(entry: Entry, terms: TermsFile, byId: ReadonlyMap<string, Entry>): string[] {
+function entryLines(
+  entry: Entry,
+  terms: TermsFile,
+  byId: ReadonlyMap<string, Entry>,
+  uses?: readonly EntryUse[],
+): string[] {
   const reference = (id: string): string => {
     const target = byId.get(id);
     return target === undefined ? `${id} (not an entry)` : `${id} ${quote(target.label)}`;
@@ -617,6 +701,17 @@ function entryLines(entry: Entry, terms: TermsFile, byId: ReadonlyMap<string, En
     lines.push(`  replacedBy: ${entry.replacedBy.map((id) => reference(id)).join(", ")}`);
   }
   if (entry.reason !== undefined) lines.push(`  reason: ${entry.reason}`);
+  if (uses !== undefined) {
+    if (uses.length === 0) {
+      lines.push("  uses: none");
+    } else {
+      lines.push(`  uses: ${uses.length}`);
+      for (const u of uses) {
+        const suffix = u.heading === null ? "" : ` · ${quote(u.heading)}`;
+        lines.push(`    ${u.path}:${u.line}:${u.column} ${u.kind} ${quote(u.text)}${suffix}`);
+      }
+    }
+  }
   return lines;
 }
 
@@ -631,6 +726,23 @@ function distinguishIds(entry: Entry, records: readonly EntryRecord[]): string[]
 
 // --- check (specs/terms-tool.md#check) ---------------------------------------------------
 
+function checkPaths(bytes: Uint8Array, documents: ReadonlyMap<string, string>): TermsOutcome {
+  const result = checkDocuments(bytes, documents);
+  const header = `${result.findings.length} findings · ${documents.size} documents · ${result.termsCount} entries`;
+  const findings: FindingDetail[] = result.findings.map((finding) => ({
+    path: finding.path,
+    line: finding.line,
+    column: finding.column,
+    code: finding.code,
+    message: finding.message,
+  }));
+  const lines = [header, ...result.findings.map((finding) => findingText(finding))];
+  if (result.t001Count > 0) {
+    lines.push(`${TERMS_PATH} has ${result.t001Count} T001 findings; run check`);
+  }
+  return success(lines, { action: "check", findings });
+}
+
 function check(
   bytes: Uint8Array,
   documents: ReadonlyMap<string, string>,
@@ -640,7 +752,7 @@ function check(
   const result =
     changes === undefined
       ? { ...checkWorkspace(bytes, documents, externalOwners), occurrences: undefined }
-      : checkChanges(bytes, documents, externalOwners, changes);
+      : { ...checkChanges(bytes, documents, externalOwners, changes), candidates: undefined };
   const header =
     changes === undefined
       ? `${result.findings.length} findings · ${documents.size} documents · ${result.termsCount} entries`
@@ -653,7 +765,22 @@ function check(
     message: finding.message,
   }));
   const lines = [header, ...result.findings.map((finding) => findingText(finding))];
-  if (result.occurrences === undefined) return success(lines, { action: "check", findings });
+  if (result.occurrences === undefined) {
+    const candidates = result.candidates;
+    if (candidates !== undefined && candidates.length > 0) {
+      lines.push(
+        "",
+        `${candidates.length} unregistered code spans in 2 or more documents (advisory):`,
+      );
+      for (const candidate of candidates) {
+        lines.push(
+          `  ${quote(candidate.text)} (${candidate.paths.length} documents: ${candidate.paths.join(", ")})`,
+        );
+      }
+      return success(lines, { action: "check", findings, candidates });
+    }
+    return success(lines, { action: "check", findings });
+  }
   if (result.occurrences.length > 0) {
     lines.push(
       "",

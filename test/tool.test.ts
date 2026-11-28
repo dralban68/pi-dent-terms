@@ -168,6 +168,7 @@ test("1.1 schema: object, additionalProperties false, action required, fields as
   assert.deepEqual(Object.keys(properties), [
     "action",
     "query",
+    "uses",
     "id",
     "label",
     "meaning",
@@ -187,6 +188,7 @@ test("1.1 schema: object, additionalProperties false, action required, fields as
     "replacedBy",
     "path",
     "changes",
+    "paths",
   ]);
   assert.deepEqual(properties.action?.anyOf, [
     { const: "find", type: "string" },
@@ -1356,4 +1358,232 @@ test("1.1 changes item schema requires path and before, permits nullable from an
 test("2 date: the operation date is the local calendar date", () => {
   assert.equal(localDate(new Date(2026, 0, 5, 23, 59)), "2026-01-05");
   assert.equal(localDate(new Date(2026, 11, 31, 0, 1)), "2026-12-31");
+});
+
+// specs/terms-tool.md#find
+test("3.1 find: uses: true lists prose occurrences and code-span uses with enclosing heading, and uses: false skips documents", async () => {
+  const terms = [
+    "terms:",
+    "  - id: alpha",
+    "    label: alpha",
+    "    meaning: First letter.",
+    "    owner: docs/a.md",
+    "    group: Terms",
+    "    key: shared",
+    "    status: active",
+    "    history:",
+    "      - { date: 2024-01-01, op: add }",
+    "  - id: beta",
+    "    label: beta",
+    "    meaning: Second letter.",
+    "    owner: docs/a.md",
+    "    group: Terms",
+    "    key: local",
+    "    status: active",
+    "    history:",
+    "      - { date: 2024-01-01, op: add }",
+    "  - id: old",
+    "    label: old term",
+    "    meaning: Retired.",
+    "    owner: docs/a.md",
+    "    group: Terms",
+    "    key: confusable",
+    "    status: deprecated",
+    "    reason: out-of-scope",
+    "    history:",
+    "      - { date: 2024-01-01, op: add }",
+    "      - { date: 2024-02-01, op: deprecate, reason: out-of-scope }",
+  ].join("\n");
+  const docs = {
+    "docs/a.md": [
+      "Before heading alpha.",
+      "",
+      "# Section One",
+      "",
+      "Use `Alpha` and old term here.",
+      "",
+    ].join("\n"),
+    "docs/b.md": "# Other\n\nAnother alpha.\n",
+  };
+
+  // uses: false / omitted does not read documents
+  const noDocsIo: WorkspaceAccess = {
+    ...fakeWorkspace({ terms, documents: docs }).io,
+    async documents() {
+      throw new Error("documents should not be read");
+    },
+  };
+  const plain = await runTerms({ action: "find", query: "alpha", uses: false }, depsOver(noDocsIo));
+  assert.equal(plain.isError, false);
+  if (!plain.isError && plain.details.action === "find") {
+    assert.equal(plain.details.uses, undefined);
+  }
+
+  const { io } = fakeWorkspace({ terms, documents: docs });
+  const active = await runTerms({ action: "find", query: "alpha", uses: true }, depsOver(io));
+  assert.equal(active.isError, false);
+  assert.ok(!active.text.includes("uses: none"));
+  assert.deepEqual(active.details, {
+    action: "find",
+    ids: ["alpha"],
+    uses: [
+      {
+        id: "alpha",
+        path: "docs/a.md",
+        line: 1,
+        column: 16,
+        kind: "prose",
+        text: "alpha",
+        heading: null,
+      },
+      {
+        id: "alpha",
+        path: "docs/a.md",
+        line: 5,
+        column: 5,
+        kind: "code",
+        text: "Alpha",
+        heading: "Section One",
+      },
+      {
+        id: "alpha",
+        path: "docs/b.md",
+        line: 3,
+        column: 9,
+        kind: "prose",
+        text: "alpha",
+        heading: "Other",
+      },
+    ],
+  });
+  assert.ok(
+    active.text.includes(
+      '  uses: 3\n    docs/a.md:1:16 prose "alpha"\n    docs/a.md:5:5 code "Alpha" · "Section One"\n    docs/b.md:3:9 prose "alpha" · "Other"',
+    ),
+  );
+
+  const none = await runTerms({ action: "find", query: "beta", uses: true }, depsOver(io));
+  assert.equal(none.isError, false);
+  assert.ok(none.text.includes("  uses: none"));
+  assert.deepEqual(none.details, { action: "find", ids: ["beta"], uses: [] });
+
+  const dep = await runTerms({ action: "find", query: "old", uses: true }, depsOver(io));
+  assert.equal(dep.isError, false);
+  assert.deepEqual(dep.details, {
+    action: "find",
+    ids: ["old"],
+    uses: [
+      {
+        id: "old",
+        path: "docs/a.md",
+        line: 5,
+        column: 17,
+        kind: "prose",
+        text: "old term",
+        heading: "Section One",
+      },
+    ],
+  });
+});
+
+// specs/terms-tool.md#validation and specs/terms-tool.md#check
+test("3.2 check: paths validation and targeted prose checks", async () => {
+  const { io } = fakeWorkspace({
+    terms: BASE,
+    documents: {
+      "docs/view.md": "rendered view\n",
+      "docs/other.md": "Use html preview here.\n",
+      "docs/unused.md": "Use html preview too.\n",
+    },
+  });
+
+  // Validation failures
+  assert.deepEqual(
+    await runTerms({ action: "check", paths: ["docs/other.md"], changes: [] }, depsOver(io)),
+    { isError: true, text: "check takes paths or changes, not both" },
+  );
+  assert.deepEqual(await runTerms({ action: "check", paths: [] }, depsOver(io)), {
+    isError: true,
+    text: "paths must hold at least one path",
+  });
+  assert.deepEqual(await runTerms({ action: "check", paths: ["docs/other.txt"] }, depsOver(io)), {
+    isError: true,
+    text: "paths[0] must be a workspace path ending with .md",
+  });
+  assert.deepEqual(await runTerms({ action: "check", paths: ["../other.md"] }, depsOver(io)), {
+    isError: true,
+    text: "paths[0] must be a workspace path ending with .md",
+  });
+  assert.deepEqual(
+    await runTerms({ action: "check", paths: ["docs/other.md", "docs/other.md"] }, depsOver(io)),
+    { isError: true, text: 'paths[1] repeats "docs/other.md"' },
+  );
+
+  // Missing document fails without silent skip
+  assert.deepEqual(await runTerms({ action: "check", paths: ["docs/missing.md"] }, depsOver(io)), {
+    isError: true,
+    text: "docs/missing.md is not a document",
+  });
+
+  // Targeted check does not call io.documents and skips file checks (e.g. T005)
+  const singleOnlyIo: WorkspaceAccess = {
+    ...io,
+    async documents() {
+      throw new Error("documents should not be read");
+    },
+  };
+  const targeted = await runTerms(
+    { action: "check", paths: ["docs/other.md"] },
+    depsOver(singleOnlyIo),
+  );
+  assert.deepEqual(targeted, {
+    isError: false,
+    text: ["1 findings · 1 documents · 1 entries", `docs/other.md:1:5 P001 ${P001_TEXT}`].join(
+      "\n",
+    ),
+    details: {
+      action: "check",
+      findings: [
+        {
+          path: "docs/other.md",
+          line: 1,
+          column: 5,
+          code: "P001",
+          message: P001_TEXT,
+        },
+      ],
+    },
+  });
+});
+
+// specs/terms.md#uses and specs/terms-tool.md#check
+test("3.2 check: repeated unregistered code spans reported as advisory candidates", async () => {
+  const { io } = fakeWorkspace({
+    terms: BASE,
+    documents: {
+      "docs/view.md": "Use `rendered view` and `fooBar` and `---` and `once`.\n",
+      "docs/other.md": "Use `fooBar` and `baz` and `rendered view`.\n",
+      "docs/third.md": "Use `fooBar` and `baz`.\n",
+    },
+  });
+  const result = await runTerms({ action: "check" }, depsOver(io));
+  assert.equal(result.isError, false);
+  assert.deepEqual(result.details, {
+    action: "check",
+    findings: [],
+    candidates: [
+      { text: "fooBar", paths: ["docs/other.md", "docs/third.md", "docs/view.md"] },
+      { text: "baz", paths: ["docs/other.md", "docs/third.md"] },
+    ],
+  });
+  assert.equal(
+    result.text,
+    [
+      "0 findings · 3 documents · 1 entries",
+      "",
+      "2 unregistered code spans in 2 or more documents (advisory):",
+      '  "fooBar" (3 documents: docs/other.md, docs/third.md, docs/view.md)',
+      '  "baz" (2 documents: docs/other.md, docs/third.md)',
+    ].join("\n"),
+  );
 });

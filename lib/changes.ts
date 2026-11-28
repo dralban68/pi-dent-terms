@@ -53,7 +53,7 @@ const LINE_ENDING = /\r\n|\r|\n/;
 // Validation (specs/terms-tool.md#validation)
 
 /** True when `path` is a workspace path (specs/terms.md#workspace-root). */
-function isWorkspacePath(path: string): boolean {
+export function isWorkspacePath(path: string): boolean {
   if (path === "") {
     return false;
   }

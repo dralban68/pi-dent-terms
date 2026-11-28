@@ -14,7 +14,7 @@ import {
   type Occurrence,
   type Variant,
 } from "./match.ts";
-import { parseProse, type ProseDocument } from "./prose.ts";
+import { enclosingHeading, parseProse, type ProseDocument } from "./prose.ts";
 import {
   TERMS_PATH,
   parseTermsFile,
@@ -67,11 +67,37 @@ export interface Workspace {
   readonly externals: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
+/** A repeated unregistered code span of a workspace (specs/terms.md#uses). */
+export interface RepeatedCodeSpan {
+  readonly text: string;
+  readonly paths: readonly string[];
+}
+
+/** A use of an entry in a document, prose or code span (specs/terms-tool.md#find). */
+export interface EntryUse {
+  readonly id: string;
+  readonly path: string;
+  readonly line: number;
+  readonly column: number;
+  readonly kind: "prose" | "code";
+  readonly text: string;
+  readonly heading: string | null;
+}
+
 /** The check of a workspace (specs/terms.md#findings), with the counts the `check` action reports. */
 export interface WorkspaceCheck {
   readonly findings: readonly CheckFinding[];
   readonly documentCount: number;
   readonly termsCount: number;
+  readonly candidates?: readonly RepeatedCodeSpan[];
+}
+
+/** The prose check of a list of documents (specs/terms.md#findings). */
+export interface DocumentsCheck {
+  readonly findings: readonly ProseFinding[];
+  readonly documentCount: number;
+  readonly termsCount: number;
+  readonly t001Count: number;
 }
 
 /** An owner path with leading `../` is external (specs/terms.md#documents); every other owner is internal. */
@@ -116,7 +142,7 @@ function analyseText(
   const occurrences = findOccurrences(text, prose.runs, variants);
   const usedIds = new Set(usedEntryIds(occurrences));
   for (const span of prose.codeSpans) {
-    for (const id of index.get(normalise(span)) ?? []) {
+    for (const id of index.get(normalise(span.text)) ?? []) {
       usedIds.add(id);
     }
   }
@@ -250,7 +276,121 @@ export function checkWorkspace(
     findings: findings.toSorted(compareFindings),
     documentCount: documents.size,
     termsCount: ws.terms.termsCount,
+    candidates: repeatedUnregisteredCodeSpans(ws),
   };
+}
+
+/**
+ * The prose check of a list of documents (specs/terms.md#findings), without file checks.
+ */
+export function checkDocuments(
+  termsBytes: Uint8Array,
+  documents: ReadonlyMap<string, string>,
+): DocumentsCheck {
+  const ws = analyseWorkspace(parseTermsFile(termsBytes), documents);
+  const findings: ProseFinding[] = [];
+  for (const doc of ws.documents.values()) {
+    findings.push(...proseFindings(ws, doc));
+  }
+  return {
+    findings: findings.toSorted(compareFindings),
+    documentCount: documents.size,
+    termsCount: ws.terms.termsCount,
+    t001Count: ws.terms.t001.length,
+  };
+}
+
+const HAS_WORD_CHAR = /[\p{L}\p{M}\p{N}]/u;
+
+/**
+ * Unregistered code spans appearing in two or more distinct documents of the workspace
+ * (specs/terms.md#uses), ordered by descending document count, then ascending text.
+ */
+export function repeatedUnregisteredCodeSpans(ws: Workspace): RepeatedCodeSpan[] {
+  const registered = new Set(ws.variants.map((variant) => variant.text));
+  const bySpan = new Map<string, Set<string>>();
+  for (const [path, doc] of ws.documents) {
+    for (const span of doc.prose.codeSpans) {
+      const text = normalise(span.text);
+      if (text === "" || !HAS_WORD_CHAR.test(text) || registered.has(text)) {
+        continue;
+      }
+      let paths = bySpan.get(text);
+      if (paths === undefined) {
+        paths = new Set<string>();
+        bySpan.set(text, paths);
+      }
+      paths.add(path);
+    }
+  }
+  const out: RepeatedCodeSpan[] = [];
+  for (const [text, paths] of bySpan) {
+    if (paths.size >= 2) {
+      out.push({ text, paths: [...paths].toSorted(compareUtf16) });
+    }
+  }
+  return out.toSorted((a, b) => b.paths.length - a.paths.length || compareUtf16(a.text, b.text));
+}
+
+/**
+ * The uses of each entry in `ids` (or all entries if omitted) across `documents`
+ * (specs/terms-tool.md#find), ordered per entry by path, line, and column ascending.
+ */
+export function entryUses(
+  terms: TermsFile,
+  documents: ReadonlyMap<string, string>,
+  ids?: ReadonlySet<string>,
+): Map<string, EntryUse[]> {
+  const ws = analyseWorkspace(terms, documents);
+  const index = codeSpanIndex(ws.variants);
+  const out = new Map<string, EntryUse[]>();
+  const push = (use: EntryUse): void => {
+    let list = out.get(use.id);
+    if (list === undefined) {
+      list = [];
+      out.set(use.id, list);
+    }
+    list.push(use);
+  };
+  for (const [path, doc] of ws.documents) {
+    for (const occurrence of doc.occurrences) {
+      const { entry, kind } = occurrence.variant;
+      if (ids !== undefined && !ids.has(entry.id)) continue;
+      if (
+        (entry.status === "active" && (kind === "label" || kind === "form")) ||
+        (entry.status === "deprecated" && kind === "deprecated")
+      ) {
+        push({
+          id: entry.id,
+          path,
+          line: occurrence.line,
+          column: occurrence.column,
+          kind: "prose",
+          text: occurrence.spelled,
+          heading: enclosingHeading(doc.prose.headings, occurrence.line),
+        });
+      }
+    }
+    for (const span of doc.prose.codeSpans) {
+      const text = normalise(span.text);
+      for (const id of index.get(text) ?? []) {
+        if (ids !== undefined && !ids.has(id)) continue;
+        push({
+          id,
+          path,
+          line: span.line,
+          column: span.column,
+          kind: "code",
+          text,
+          heading: enclosingHeading(doc.prose.headings, span.line),
+        });
+      }
+    }
+  }
+  for (const list of out.values()) {
+    list.sort((a, b) => compareUtf16(a.path, b.path) || a.line - b.line || a.column - b.column);
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------------------------

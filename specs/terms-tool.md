@@ -90,7 +90,7 @@ in this order, before any file is read:
 | 7   | `update`: `status` is `deprecated`                                                                       | `update takes status active only; use deprecate` |
 | 8   | `changes`: the change set is not valid ([terms.md, change checks](terms.md#change-checks))               | see below                                        |
 | 9   | `check`: both `paths` and `changes` are present                                                          | `check takes paths or changes, not both`         |
-| 10  | `paths`: `paths` is empty, holds a non-`.md` or non-workspace path, or repeats a path                     | see below                                        |
+| 10  | `paths`: `paths` is empty, holds a non-`.md` or non-workspace path, or repeats a path                    | see below                                        |
 
 Trimming removes leading and trailing white space ([terms.md, phrases](terms.md#phrases)). Every
 string, and every item of a list, is used trimmed, except `before`, which is used as given.
@@ -161,7 +161,7 @@ Each property of the parameter schema carries this `description`:
 | `replacedBy`        | `For deprecate: the id of the entry that replaces it.`                                                                                                                                      |
 | `path`              | `For import: the workspace-relative path of the Markdown thesaurus.`                                                                                                                        |
 | `changes`           | `For check: the changed files, each { path, before, from }: before is the text before the change, null for a new file; from is the old path of a moved file.`                               |
-| `paths`             | `For check: workspace paths of Markdown documents to prose-check alone; mutually exclusive with changes.`                                                                                    |
+| `paths`             | `For check: workspace paths of Markdown documents to prose-check alone; mutually exclusive with changes.`                                                                                   |
 
 ## 2. Workspace access {#workspace-access}
 

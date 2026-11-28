@@ -75,6 +75,14 @@ export interface ProseHeading {
   readonly text: string;
 }
 
+export interface ProseCodeSpan {
+  /** The raw value of the code span. */
+  readonly text: string;
+  /** Line and column (UTF-16) of the opening delimiter (specs/terms.md#uses). */
+  readonly line: number;
+  readonly column: number;
+}
+
 export interface ProseSuppression {
   readonly line: number;
   readonly column: number;
@@ -89,8 +97,24 @@ export interface ProseDocument {
   readonly headings: readonly ProseHeading[];
   readonly tables: readonly ProseTable[];
   readonly suppressions: readonly ProseSuppression[];
-  /** The raw values of the code spans of the document, in document order (specs/terms.md#uses). */
-  readonly codeSpans: readonly string[];
+  /** The code spans of the document, in document order (specs/terms.md#uses). */
+  readonly codeSpans: readonly ProseCodeSpan[];
+}
+
+/**
+ * The text of the last heading in `headings` whose line is at or before `line`, or `null` when
+ * none precedes it (specs/terms.md#prose-runs).
+ */
+export function enclosingHeading(headings: readonly ProseHeading[], line: number): string | null {
+  let found: string | null = null;
+  for (const heading of headings) {
+    if (heading.line <= line) {
+      found = heading.text;
+    } else {
+      break;
+    }
+  }
+  return found;
 }
 
 /** The prose runs of a document, in document order. */
@@ -119,7 +143,7 @@ export function parseProse(text: string): ProseDocument {
   };
   const doc: Document = { runs: [], headings: [], tables: [], suppressions: [], codeSpans: [] };
   visitBlock(ctx, tree, doc);
-  codeSpansOf(tree, doc.codeSpans);
+  codeSpansOf(ctx, tree, doc.codeSpans);
   return doc;
 }
 
@@ -152,7 +176,7 @@ interface Document {
   headings: ProseHeading[];
   tables: ProseTable[];
   suppressions: ProseSuppression[];
-  codeSpans: string[];
+  codeSpans: ProseCodeSpan[];
 }
 
 type Mode = "prose" | "text";
@@ -214,15 +238,16 @@ function lineLocator(text: string): (offset: number) => { line: number; column: 
   };
 }
 
-/** The values of the code spans under a node, in document order; code blocks hold none. */
-function codeSpansOf(node: Nodes, out: string[]): void {
+/** The code spans under a node, in document order; code blocks hold none (specs/terms.md#uses). */
+function codeSpansOf(ctx: Ctx, node: Nodes, out: ProseCodeSpan[]): void {
   if (node.type === "inlineCode") {
-    out.push(node.value);
+    const { line, column } = ctx.locate(offsetOf(node.position?.start));
+    out.push({ text: node.value, line, column });
     return;
   }
   if ("children" in node) {
     for (const child of node.children) {
-      codeSpansOf(child, out);
+      codeSpansOf(ctx, child, out);
     }
   }
 }
