@@ -19,8 +19,26 @@ import {
 } from "yaml";
 import { compareFindings, compareUtf16, normalise, quote, type Finding } from "./text.ts";
 
-/** The workspace path of the terms file (specs/terms.md#location-and-syntax). */
-export const TERMS_PATH = ".pi/pi-dent/terms.yaml";
+/** The directory holding terms files (specs/terms.md#location-and-syntax). */
+export const TERMS_DIR = ".pi/pi-dent";
+
+/** The workspace path of the default terms file (specs/terms.md#location-and-syntax). */
+export const TERMS_PATH = `${TERMS_DIR}/terms.yaml`;
+
+const NAMED_TERMS_RE = /^\.pi\/pi-dent\/terms\.([a-z0-9]+(?:-[a-z0-9]+)*)\.yaml$/;
+
+/** The workspace path of a thesaurus by name (specs/terms.md#location-and-syntax). */
+export function termsFilePath(name: string): string {
+  return name === "default" ? TERMS_PATH : `${TERMS_DIR}/terms.${name}.yaml`;
+}
+
+/** The thesaurus name of a terms file path, or `undefined` when not a terms file path. */
+export function thesaurusNameOfPath(path: string): string | undefined {
+  if (path === TERMS_PATH) return "default";
+  const m = NAMED_TERMS_RE.exec(path);
+  const name = m?.[1];
+  return name === undefined || name === "default" ? undefined : name;
+}
 
 /** A line and a column, both counted from 1; the column in UTF-16 code units (specs/terms.md#documents). */
 export interface Position {
@@ -53,6 +71,8 @@ export type HistoryItem =
 /** The file-level settings (specs/terms.md#root). */
 export interface Settings {
   checkAfterEdit?: boolean;
+  include?: readonly string[];
+  exclude?: readonly string[];
 }
 
 /** An entry (specs/terms.md#entries). An absent list is an empty list. */
@@ -87,6 +107,7 @@ export interface T001Finding extends Finding {
 
 /** The result of parsing the terms file bytes. */
 export interface TermsFile {
+  readonly filePath: string;
   readonly settings: Settings;
   /** The entries that are not left out, in file order. */
   readonly entries: readonly EntryRecord[];
@@ -131,7 +152,7 @@ const OP_VALUES: readonly Op[] = [
 ];
 
 const ROOT_KEYS = ["settings", "terms"];
-const SETTINGS_KEYS = ["checkAfterEdit"];
+const SETTINGS_KEYS = ["checkAfterEdit", "include", "exclude"];
 const ENTRY_KEYS = [
   "id",
   "label",
@@ -162,6 +183,7 @@ const PHRASE_TYPE = "a phrase (one trimmed line holding a letter, mark, or digit
 const LINE_TYPE = "one non-empty line";
 const PATH_TYPE = "a workspace path ending with .md";
 const OWNER_PATH_TYPE = "an owner path ending with .md";
+const GLOB_TYPE = "a glob pattern";
 const DATE_TYPE = "a date YYYY-MM-DD";
 
 type Check<T> = (value: unknown) => T | undefined;
@@ -186,6 +208,19 @@ function isPhrase(s: string): boolean {
   );
 }
 
+/** True when `s` is a valid workspace-relative glob pattern (specs/terms.md#root). */
+export function isValidGlob(s: string): boolean {
+  if (
+    s === "" ||
+    s.includes("\u0000") ||
+    LINE_BREAK_RE.test(s) ||
+    /^\p{White_Space}|\p{White_Space}$/u.test(s) ||
+    s.startsWith("/")
+  ) {
+    return false;
+  }
+  return s.split("/").every((segment) => segment !== "..");
+}
 function isWorkspacePathMd(s: string): boolean {
   return (
     s.split("/").every((segment) => segment !== "" && segment !== "." && segment !== "..") &&
@@ -232,6 +267,8 @@ const asPath: Check<string> = (value) =>
   typeof value === "string" && isWorkspacePathMd(value) ? value : undefined;
 const asOwnerPath: Check<string> = (value) =>
   typeof value === "string" && isOwnerPathMd(value) ? value : undefined;
+const asGlob: Check<string> = (value) =>
+  typeof value === "string" && isValidGlob(value) ? value : undefined;
 const asDate: Check<string> = (value) =>
   typeof value === "string" && isCalendarDate(value) ? value : undefined;
 const asBool: Check<boolean> = (value) => (typeof value === "boolean" ? value : undefined);
@@ -376,11 +413,31 @@ function entryLines(entry: Entry): string[] {
  */
 export function writeTermsFile(model: TermsModel): string {
   const lines: string[] = [];
-  if (model.settings.checkAfterEdit !== undefined) {
-    lines.push(
-      "settings:",
-      `  checkAfterEdit: ${model.settings.checkAfterEdit ? "true" : "false"}`,
-    );
+  const hasSettings =
+    model.settings.checkAfterEdit !== undefined ||
+    model.settings.include !== undefined ||
+    (model.settings.exclude !== undefined && model.settings.exclude.length > 0);
+  if (hasSettings) {
+    lines.push("settings:");
+    if (model.settings.checkAfterEdit !== undefined) {
+      lines.push(`  checkAfterEdit: ${model.settings.checkAfterEdit ? "true" : "false"}`);
+    }
+    if (model.settings.include !== undefined) {
+      if (model.settings.include.length === 0) {
+        lines.push("  include: []");
+      } else {
+        lines.push("  include:");
+        for (const pattern of model.settings.include) {
+          lines.push(`    - ${scalar(pattern)}`);
+        }
+      }
+    }
+    if (model.settings.exclude !== undefined && model.settings.exclude.length > 0) {
+      lines.push("  exclude:");
+      for (const pattern of model.settings.exclude) {
+        lines.push(`    - ${scalar(pattern)}`);
+      }
+    }
   }
   if (model.entries.length === 0) {
     lines.push("terms: []");
@@ -856,25 +913,40 @@ function readSettings(ctx: Ctx, fields: readonly Field[]): Settings {
   }
   const settingsFields = fieldsOf(map);
   checkUnknownKeys(ctx, "settings", settingsFields, SETTINGS_KEYS);
+  const out: Settings = {};
   const checkAfterEdit = settingsFields.find((field) => field.name === "checkAfterEdit");
-  if (checkAfterEdit === undefined) {
-    return {};
+  if (checkAfterEdit !== undefined) {
+    const value = scalarReader(asBool, BOOL_TYPE)(
+      ctx,
+      "settings.checkAfterEdit",
+      checkAfterEdit.value,
+    );
+    if (value !== undefined) out.checkAfterEdit = value;
   }
-  const value = scalarReader(asBool, BOOL_TYPE)(
-    ctx,
-    "settings.checkAfterEdit",
-    checkAfterEdit.value,
-  );
-  return value === undefined ? {} : { checkAfterEdit: value };
+  const includeField = settingsFields.find((field) => field.name === "include");
+  if (includeField !== undefined) {
+    const value = listReader(asGlob, GLOB_TYPE, false)(ctx, "settings.include", includeField.value);
+    if (value !== undefined) out.include = value;
+  }
+  const excludeField = settingsFields.find((field) => field.name === "exclude");
+  if (excludeField !== undefined) {
+    const value = listReader(asGlob, GLOB_TYPE, false)(ctx, "settings.exclude", excludeField.value);
+    if (value !== undefined) out.exclude = value;
+  }
+  return out;
 }
 
-function toFinding(positions: ReadonlyMap<string, Position>, problem: Problem): T001Finding {
+function toFinding(
+  filePath: string,
+  positions: ReadonlyMap<string, Position>,
+  problem: Problem,
+): T001Finding {
   const valuePath =
     problem.path === null ? "(file)" : problem.path === "" ? "(root)" : problem.path;
   const pos = problem.pos ??
     (problem.path === null ? undefined : positions.get(problem.path)) ?? { line: 1, column: 1 };
   return {
-    path: TERMS_PATH,
+    path: filePath,
     line: pos.line,
     column: pos.column,
     code: "T001",
@@ -884,6 +956,7 @@ function toFinding(positions: ReadonlyMap<string, Position>, problem: Problem): 
 }
 
 function finish(
+  filePath: string,
   ctx: Ctx,
   settings: Settings,
   entries: EntryRecord[],
@@ -891,28 +964,30 @@ function finish(
   idsByIndex: readonly (string | undefined)[],
 ): TermsFile {
   return {
+    filePath,
     settings,
     entries,
     existingIds: ctx.ids,
     termsCount,
     idsByIndex,
     t001: ctx.problems
-      .map((problem) => toFinding(ctx.positions, problem))
+      .map((problem) => toFinding(filePath, ctx.positions, problem))
       .toSorted(compareFindings),
     positions: ctx.positions,
   };
 }
 
 /** The result of a failure that leaves no settings and no entries (specs/terms.md#location-and-syntax). */
-function fileFailure(reason: string, pos?: Position): TermsFile {
+function fileFailure(filePath: string, reason: string, pos?: Position): TermsFile {
   const problem: Problem = { path: null, reason, unknownKeys: false, pos };
   return {
+    filePath,
     settings: {},
     entries: [],
     existingIds: new Set(),
     termsCount: 0,
     idsByIndex: [],
-    t001: [toFinding(new Map(), problem)],
+    t001: [toFinding(filePath, new Map(), problem)],
     positions: new Map(),
   };
 }
@@ -926,12 +1001,12 @@ function parserMessage(message: string): string {
  * Parses the terms file bytes (specs/terms.md#terms-file and the T001 part of
  * specs/terms.md#file-checks).
  */
-export function parseTermsFile(bytes: Uint8Array): TermsFile {
+export function parseTermsFile(bytes: Uint8Array, filePath: string = TERMS_PATH): TermsFile {
   let text: string;
   try {
     text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch {
-    return fileFailure("not valid UTF-8");
+    return fileFailure(filePath, "not valid UTF-8");
   }
   const lc = new LineCounter();
   // Line breaks are normalised to line feeds: the same lines and columns, and the parser
@@ -944,15 +1019,16 @@ export function parseTermsFile(bytes: Uint8Array): TermsFile {
   });
   const [doc, ...rest] = docs;
   if (doc === undefined || rest.length > 0) {
-    return fileFailure(`holds ${docs.length} YAML documents`);
+    return fileFailure(filePath, `holds ${docs.length} YAML documents`);
   }
   const firstError = doc.errors[0];
   if (firstError !== undefined) {
     if (firstError.code === "DUPLICATE_KEY") {
-      return fileFailure("duplicate key");
+      return fileFailure(filePath, "duplicate key");
     }
     const at = firstError.linePos?.[0];
     return fileFailure(
+      filePath,
       parserMessage(firstError.message),
       at === undefined ? undefined : { line: at.line, column: at.col },
     );
@@ -971,7 +1047,7 @@ export function parseTermsFile(bytes: Uint8Array): TermsFile {
   const root = deref(ctx, doc.contents);
   if (!isMap(root)) {
     fail(ctx, "", `must be ${MAP_TYPE}`);
-    return finish(ctx, {}, [], 0, []);
+    return finish(filePath, ctx, {}, [], 0, []);
   }
   const fields = fieldsOf(root);
   checkUnknownKeys(ctx, "", fields, ROOT_KEYS);
@@ -1006,5 +1082,5 @@ export function parseTermsFile(bytes: Uint8Array): TermsFile {
       fail(ctx, "terms", `must be ${SEQ_TYPE}`);
     }
   }
-  return finish(ctx, settings, entries, termsCount, idsByIndex);
+  return finish(filePath, ctx, settings, entries, termsCount, idsByIndex);
 }

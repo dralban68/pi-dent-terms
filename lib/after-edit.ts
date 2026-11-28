@@ -9,9 +9,10 @@ import type { ToolResultEvent, ToolResultEventResult } from "@earendil-works/pi-
 
 import { proseChecks, type ProseFinding } from "./checks.ts";
 import type { TermsConfig } from "./config.ts";
+import { computeScopes } from "./scope.ts";
 import { parseTermsFile } from "./terms-file.ts";
-import { findingText } from "./text.ts";
-import { workspacePathOf, type WorkspaceAccess } from "./workspace.ts";
+import { compareFindings, findingText } from "./text.ts";
+import { discoverTerms, workspacePathOf, type WorkspaceAccess } from "./workspace.ts";
 
 /** The content of a tool result (specs/terms-tool.md#checking-a-written-document). */
 export type ResultContent = ToolResultEvent["content"];
@@ -97,12 +98,8 @@ async function checkWritten(
   cwd: string,
 ): Promise<ToolResultEventResult | undefined> {
   const root = await io.root(cwd);
-  const bytes = await io.readTerms(root);
-  if (bytes === undefined) return;
-  const terms = parseTermsFile(bytes);
-  if (!effectiveCheckAfterEdit(terms.settings.checkAfterEdit, config()?.checkAfterEdit)) {
-    return;
-  }
+  const discovered = await discoverTerms(io, root);
+  if (discovered.length === 0) return;
 
   // The directory is resolved, so that a symbolic link in `cwd` does not hide the document.
   const absolute = join(await io.realpath(dirname(target)), basename(target));
@@ -111,8 +108,20 @@ async function checkWritten(
   const text = await io.document(root, path);
   if (text === undefined) return;
 
-  const findings = proseChecks(path, text, terms);
+  const parsed = discovered.map((d) => ({ name: d.name, terms: parseTermsFile(d.bytes, d.path) }));
+  const scopes = computeScopes(
+    parsed.map((t) => ({ name: t.name, settings: t.terms.settings })),
+    [path],
+  );
+  const configured = config()?.checkAfterEdit;
+  const findings: ProseFinding[] = [];
+  for (const t of parsed) {
+    if (!scopes.get(t.name)?.has(path)) continue;
+    if (!effectiveCheckAfterEdit(t.terms.settings.checkAfterEdit, configured)) continue;
+    for (const f of proseChecks(path, text, t.terms)) findings.push(f);
+  }
   if (findings.length === 0) return;
+  findings.sort(compareFindings);
   return {
     content: [...content, { type: "text", text: checkBlockText(path, findings) }],
   };

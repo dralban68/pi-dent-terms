@@ -105,8 +105,19 @@ export type OperationParams =
 export interface OperationInput {
   /** The terms file's bytes; undefined when there is no terms file. */
   readonly termsBytes: Uint8Array | undefined;
+  /** The workspace path of the terms file (defaults to `.pi/pi-dent/terms.yaml`). */
+  readonly filePath?: string | undefined;
   /** The documents, by workspace path, each text decoded as UTF-8 without a leading U+FEFF. */
   readonly documents: ReadonlyMap<string, string>;
+  /** The document paths in this thesaurus's scope, if scoped. */
+  readonly scope?: ReadonlySet<string> | undefined;
+  /** Optional scope settings to apply on `add` or `import`. */
+  readonly settings?:
+    | {
+        readonly include?: readonly string[] | undefined;
+        readonly exclude?: readonly string[] | undefined;
+      }
+    | undefined;
   /** The date of the history items, a calendar date `YYYY-MM-DD`. */
   readonly date: string;
   readonly op: OperationParams;
@@ -174,19 +185,20 @@ type Update = readonly [id: string, change: (entry: Entry) => Entry];
 /** Runs an operation (specs/terms.md#common-rules): the refusals, the new file, and its edit list. */
 export function runOperation(input: OperationInput): OperationResult {
   const { op } = input;
+  const filePath = input.filePath ?? TERMS_PATH;
   let model: TermsModel;
   if (input.termsBytes === undefined) {
     if (op.op !== "add" && op.op !== "import") {
-      return { ok: false, refusal: `no terms file at ${TERMS_PATH}` };
+      return { ok: false, refusal: `no terms file at ${filePath}` };
     }
     model = { settings: {}, entries: [] };
   } else {
-    const parsed = parseTermsFile(input.termsBytes);
+    const parsed = parseTermsFile(input.termsBytes, filePath);
     const first = parsed.t001[0];
     if (first !== undefined) {
       return {
         ok: false,
-        refusal: `${TERMS_PATH} has T001 findings; fix them first: ${findingText(first)}`,
+        refusal: `${filePath} has T001 findings; fix them first: ${findingText(first)}`,
       };
     }
     model = { settings: parsed.settings, entries: parsed.entries.map((record) => record.entry) };
@@ -196,9 +208,17 @@ export function runOperation(input: OperationInput): OperationResult {
   if ("refusal" in step) {
     return { ok: false, refusal: step.refusal };
   }
-  const text = writeTermsFile(step.model);
-  const next = parseTermsFile(new TextEncoder().encode(text));
-  const ws = analyseWorkspace(next, input.documents);
+  const mergedSettings =
+    input.settings === undefined
+      ? step.model.settings
+      : {
+          ...step.model.settings,
+          ...(input.settings.include === undefined ? {} : { include: input.settings.include }),
+          ...(input.settings.exclude === undefined ? {} : { exclude: input.settings.exclude }),
+        };
+  const text = writeTermsFile({ settings: mergedSettings, entries: step.model.entries });
+  const next = parseTermsFile(new TextEncoder().encode(text), filePath);
+  const ws = analyseWorkspace(next, input.documents, undefined, input.scope);
   const failure = refusalFour(step, ws);
   if (failure !== undefined) {
     return { ok: false, refusal: `${op.op} refused: ${findingText(failure)}` };
@@ -210,6 +230,37 @@ export function runOperation(input: OperationInput): OperationResult {
     candidates: step.candidates,
     summary: step.summary,
   };
+}
+
+/** Updates `settings.include` / `settings.exclude` on a terms file without changing entries. */
+export function updateScopeSettings(input: {
+  readonly termsBytes: Uint8Array | undefined;
+  readonly filePath: string;
+  readonly include?: readonly string[] | undefined;
+  readonly exclude?: readonly string[] | undefined;
+}):
+  | { readonly ok: true; readonly text: string }
+  | { readonly ok: false; readonly refusal: string } {
+  let model: TermsModel;
+  if (input.termsBytes === undefined) {
+    model = { settings: {}, entries: [] };
+  } else {
+    const parsed = parseTermsFile(input.termsBytes, input.filePath);
+    const first = parsed.t001[0];
+    if (first !== undefined) {
+      return {
+        ok: false,
+        refusal: `${input.filePath} has T001 findings; fix them first: ${findingText(first)}`,
+      };
+    }
+    model = { settings: parsed.settings, entries: parsed.entries.map((record) => record.entry) };
+  }
+  const nextSettings = {
+    ...model.settings,
+    ...(input.include === undefined ? {} : { include: input.include }),
+    ...(input.exclude === undefined ? {} : { exclude: input.exclude }),
+  };
+  return { ok: true, text: writeTermsFile({ settings: nextSettings, entries: model.entries }) };
 }
 
 function plan(model: TermsModel, ctx: Context, op: OperationParams): Step {

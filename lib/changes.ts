@@ -9,11 +9,12 @@
 
 import {
   analyseWorkspace,
-  checkWorkspace,
+  checkMultiWorkspace,
   type CheckFinding,
   type WorkspaceCheck,
 } from "./checks.ts";
-import { TERMS_PATH, parseTermsFile } from "./terms-file.ts";
+import { computeScopes } from "./scope.ts";
+import { parseTermsFile, termsFilePath, thesaurusNameOfPath } from "./terms-file.ts";
 import { compareUtf16, normalise, quote } from "./text.ts";
 
 /** A change of a change set (specs/terms.md#change-checks). */
@@ -43,7 +44,7 @@ export interface ChangeCheck extends WorkspaceCheck {
   readonly occurrences: readonly LabelOccurrence[];
 }
 
-const CHANGE_PATH_RULE = `must be ${TERMS_PATH} or a workspace path ending with .md`;
+const CHANGE_PATH_RULE = "must be a terms file path or a workspace path ending with .md";
 
 const ENCODER = new TextEncoder();
 const UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
@@ -62,7 +63,7 @@ export function isWorkspacePath(path: string): boolean {
 
 /** True when a `path` or `from` meets condition 1 of specs/terms.md#change-checks. */
 function isChangePath(path: string): boolean {
-  return path === TERMS_PATH || (path.endsWith(".md") && isWorkspacePath(path));
+  return thesaurusNameOfPath(path) !== undefined || (path.endsWith(".md") && isWorkspacePath(path));
 }
 
 /** True when `text` holds a lone surrogate: a UTF-16 code unit without its pair. */
@@ -102,8 +103,10 @@ export function validateChanges(changes: readonly Change[]): string | undefined 
       if (!isChangePath(change.from)) {
         return `${at}.from ${CHANGE_PATH_RULE}`;
       }
-      if ((change.from === TERMS_PATH) !== (change.path === TERMS_PATH)) {
-        return `${at}.from must be ${TERMS_PATH} exactly when path is`;
+      const fromTerms = thesaurusNameOfPath(change.from) !== undefined;
+      const pathTerms = thesaurusNameOfPath(change.path) !== undefined;
+      if (fromTerms !== pathTerms || (fromTerms && change.from !== change.path)) {
+        return `${at}.from must be the same terms file path as path`;
       }
     }
     if (change.from !== undefined && change.before === null) {
@@ -155,8 +158,8 @@ interface ChangeAnalysis {
 }
 
 /** The base workspace of a change set (specs/terms.md#change-checks). */
-interface BaseWorkspace {
-  readonly termsBytes: Uint8Array | undefined;
+interface BaseMultiWorkspace {
+  readonly thesauri: readonly { readonly name: string; readonly bytes: Uint8Array }[];
   readonly documents: ReadonlyMap<string, string>;
 }
 
@@ -235,11 +238,11 @@ function linePairing(base: readonly string[], current: readonly string[]): Pair[
 }
 
 /** The base workspace of a change set (specs/terms.md#change-checks): each change undone. */
-function baseWorkspace(
-  termsBytes: Uint8Array,
+function baseMultiWorkspace(
+  thesauri: readonly { readonly name: string; readonly bytes: Uint8Array }[],
   documents: ReadonlyMap<string, string>,
   changes: readonly Change[],
-): BaseWorkspace {
+): BaseMultiWorkspace {
   const removed = new Set<string>();
   for (const change of changes) {
     removed.add(change.path);
@@ -258,23 +261,35 @@ function baseWorkspace(
       baseDocuments.set(basePath, stripBom(before));
     }
   }
-  const termsChange = changes.find((change) => change.path === TERMS_PATH);
-  let baseTermsBytes: Uint8Array | undefined = termsBytes;
-  if (termsChange !== undefined) {
-    baseTermsBytes = termsChange.before === null ? undefined : ENCODER.encode(termsChange.before);
+  const byName = new Map<string, Uint8Array>(thesauri.map((t) => [t.name, t.bytes]));
+  for (const change of changes) {
+    const name = thesaurusNameOfPath(change.path);
+    if (name === undefined) continue;
+    if (change.before === null) {
+      byName.delete(name);
+    } else {
+      byName.set(name, ENCODER.encode(change.before));
+    }
   }
-  return { termsBytes: baseTermsBytes, documents: baseDocuments };
+  const baseThesauri = [...byName.entries()]
+    .map(([name, bytes]) => ({ name, bytes }))
+    .toSorted((a, b) =>
+      a.name === "default" ? -1 : b.name === "default" ? 1 : compareUtf16(a.name, b.name),
+    );
+  return { thesauri: baseThesauri, documents: baseDocuments };
 }
 
 /** A change with its base and current texts, its line pairing, and its changed lines. */
 function analyseChange(
   change: Change,
-  termsBytes: Uint8Array,
+  thesauriByPath: ReadonlyMap<string, Uint8Array>,
   documents: ReadonlyMap<string, string>,
 ): ChangeAnalysis {
   const baseText = stripBom(change.before ?? "");
   const currentText =
-    change.path === TERMS_PATH ? decodeText(termsBytes) : (documents.get(change.path) ?? "");
+    thesaurusNameOfPath(change.path) === undefined
+      ? (documents.get(change.path) ?? "")
+      : decodeText(thesauriByPath.get(change.path));
   const baseLines = linesOf(baseText);
   const currentLines = linesOf(currentText);
   const pairs = linePairing(baseLines, currentLines);
@@ -355,44 +370,59 @@ function compareOccurrences(a: LabelOccurrence, b: LabelOccurrence): number {
 }
 
 /** The label occurrences in changed lines (specs/terms.md#change-checks). */
-function labelOccurrences(
+function labelOccurrencesMulti(
   analyses: readonly ChangeAnalysis[],
-  termsBytes: Uint8Array,
+  thesauri: readonly { readonly name: string; readonly bytes: Uint8Array }[],
   documents: ReadonlyMap<string, string>,
   externalOwners: ReadonlyMap<string, string>,
+  onlyNames?: ReadonlySet<string>,
 ): LabelOccurrence[] {
-  const changedDocuments = analyses.filter((analysis) => analysis.change.path !== TERMS_PATH);
+  const changedDocuments = analyses.filter(
+    (analysis) => thesaurusNameOfPath(analysis.change.path) === undefined,
+  );
   if (changedDocuments.length === 0) {
     return [];
   }
-  const ws = analyseWorkspace(parseTermsFile(termsBytes), documents, externalOwners);
+  const parsed = thesauri.map((t) => ({
+    name: t.name,
+    terms: parseTermsFile(t.bytes, termsFilePath(t.name)),
+  }));
+  const scopes = computeScopes(
+    parsed.map((t) => ({ name: t.name, settings: t.terms.settings })),
+    documents.keys(),
+  );
   const out: LabelOccurrence[] = [];
-  for (const analysis of changedDocuments) {
-    const doc = ws.documents.get(analysis.change.path);
-    if (doc === undefined) {
-      continue;
-    }
-    for (const occurrence of doc.occurrences) {
-      const { kind } = occurrence.variant;
-      if (kind !== "label" && kind !== "form") {
+  for (const t of parsed) {
+    if (onlyNames !== undefined && !onlyNames.has(t.name)) continue;
+    const scope = scopes.get(t.name);
+    const ws = analyseWorkspace(t.terms, documents, externalOwners, scope);
+    for (const analysis of changedDocuments) {
+      const doc = ws.documents.get(analysis.change.path);
+      if (doc === undefined) {
         continue;
       }
-      if (!analysis.changed.has(occurrence.line)) {
-        continue;
+      for (const occurrence of doc.occurrences) {
+        const { kind } = occurrence.variant;
+        if (kind !== "label" && kind !== "form") {
+          continue;
+        }
+        if (!analysis.changed.has(occurrence.line)) {
+          continue;
+        }
+        const entry = ws.entries.get(occurrence.variant.entry.id)?.entry;
+        if (entry === undefined) {
+          continue;
+        }
+        out.push({
+          id: entry.id,
+          label: entry.label,
+          meaning: entry.meaning,
+          path: doc.path,
+          line: occurrence.line,
+          column: occurrence.column,
+          text: normalise(occurrence.source),
+        });
       }
-      const entry = ws.entries.get(occurrence.variant.entry.id)?.entry;
-      if (entry === undefined) {
-        continue;
-      }
-      out.push({
-        id: entry.id,
-        label: entry.label,
-        meaning: entry.meaning,
-        path: doc.path,
-        line: occurrence.line,
-        column: occurrence.column,
-        text: normalise(occurrence.source),
-      });
     }
   }
   return out.toSorted(compareOccurrences);
@@ -408,13 +438,30 @@ export function checkChanges(
   externalOwners: ReadonlyMap<string, string>,
   changes: readonly Change[],
 ): ChangeCheck {
-  const current = checkWorkspace(termsBytes, documents, externalOwners);
-  const base = baseWorkspace(termsBytes, documents, changes);
+  return checkChangesMulti(
+    [{ name: "default", bytes: termsBytes }],
+    documents,
+    externalOwners,
+    changes,
+  );
+}
+
+/** Multi-thesaurus change check (specs/terms.md#change-checks). */
+export function checkChangesMulti(
+  thesauri: readonly { readonly name: string; readonly bytes: Uint8Array }[],
+  documents: ReadonlyMap<string, string>,
+  externalOwners: ReadonlyMap<string, string>,
+  changes: readonly Change[],
+  onlyNames?: ReadonlySet<string>,
+): ChangeCheck {
+  const current = checkMultiWorkspace(thesauri, documents, externalOwners, onlyNames);
+  const base = baseMultiWorkspace(thesauri, documents, changes);
   const baseFindings =
-    base.termsBytes === undefined
+    base.thesauri.length === 0
       ? []
-      : checkWorkspace(base.termsBytes, base.documents, externalOwners).findings;
-  const analyses = changes.map((change) => analyseChange(change, termsBytes, documents));
+      : checkMultiWorkspace(base.thesauri, base.documents, externalOwners, onlyNames).findings;
+  const thesauriByPath = new Map(thesauri.map((t) => [termsFilePath(t.name), t.bytes]));
+  const analyses = changes.map((change) => analyseChange(change, thesauriByPath, documents));
   const byPath = new Map(analyses.map((analysis) => [analysis.change.path, analysis]));
   const groups = new Map<string, { baseCount: number; seen: number }>();
   const introduced: CheckFinding[] = [];
@@ -443,6 +490,6 @@ export function checkChanges(
     findings: introduced,
     documentCount: current.documentCount,
     termsCount: current.termsCount,
-    occurrences: labelOccurrences(analyses, termsBytes, documents, externalOwners),
+    occurrences: labelOccurrencesMulti(analyses, thesauri, documents, externalOwners, onlyNames),
   };
 }

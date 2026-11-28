@@ -15,16 +15,17 @@ import {
   type Variant,
 } from "./match.ts";
 import { enclosingHeading, parseProse, type ProseDocument } from "./prose.ts";
+import { computeScopes, scopeOverlaps, type ScopeOverlap } from "./scope.ts";
 import {
-  TERMS_PATH,
   parseTermsFile,
+  termsFilePath,
   type EntryRecord,
   type Position,
   type TermsFile,
 } from "./terms-file.ts";
 import { compareFindings, compareUtf16, normalise, quote, type Finding } from "./text.ts";
 
-export type FileCode = "T001" | "T002" | "T003" | "T004" | "T005" | "T006";
+export type FileCode = "T001" | "T002" | "T003" | "T004" | "T005" | "T006" | "T007";
 export type ProseCode = "P001" | "P002" | "S001";
 
 /**
@@ -61,8 +62,12 @@ export interface Workspace {
   readonly variants: readonly Variant[];
   /** The entries that are not left out, by id. */
   readonly entries: ReadonlyMap<string, EntryRecord>;
-  /** The analysed documents, by workspace path. */
+  /** The analysed documents in this thesaurus's scope, by workspace path. */
   readonly documents: ReadonlyMap<string, DocumentAnalysis>;
+  /** All workspace document paths (specs/terms.md#file-checks, T003). */
+  readonly allDocumentPaths: ReadonlySet<string>;
+  /** Uses of internal owner documents outside this thesaurus's scope (T006). */
+  readonly outOfScopeOwners: ReadonlyMap<string, ReadonlySet<string>>;
   /** The ids used by each supplied external owner text, by owner path (specs/terms.md#uses). */
   readonly externals: ReadonlyMap<string, ReadonlySet<string>>;
 }
@@ -157,21 +162,50 @@ export function analyseWorkspace(
   terms: TermsFile,
   documents: ReadonlyMap<string, string>,
   externalOwners: ReadonlyMap<string, string> = new Map(),
+  scopedPaths?: ReadonlySet<string>,
 ): Workspace {
   const variants = variantsOf(terms.entries.map((record) => record.entry));
   const index = codeSpanIndex(variants);
   const entries = new Map<string, EntryRecord>(
     terms.entries.map((record) => [record.entry.id, record]),
   );
+  const allDocumentPaths = new Set<string>(documents.keys());
   const analysed = new Map<string, DocumentAnalysis>();
   for (const [path, text] of documents) {
-    analysed.set(path, analyseText(path, text, variants, index));
+    if (scopedPaths === undefined || scopedPaths.has(path)) {
+      analysed.set(path, analyseText(path, text, variants, index));
+    }
+  }
+  const outOfScopeOwners = new Map<string, ReadonlySet<string>>();
+  if (scopedPaths !== undefined) {
+    for (const record of terms.entries) {
+      const { owner } = record.entry;
+      if (
+        record.entry.status === "active" &&
+        !isExternalOwner(owner) &&
+        !analysed.has(owner) &&
+        !outOfScopeOwners.has(owner)
+      ) {
+        const text = documents.get(owner);
+        if (text !== undefined) {
+          outOfScopeOwners.set(owner, analyseText(owner, text, variants, index).usedIds);
+        }
+      }
+    }
   }
   const externals = new Map<string, ReadonlySet<string>>();
   for (const [owner, text] of externalOwners) {
     externals.set(owner, analyseText(owner, text, variants, index).usedIds);
   }
-  return { terms, variants, entries, documents: analysed, externals };
+  return {
+    terms,
+    variants,
+    entries,
+    documents: analysed,
+    allDocumentPaths,
+    outOfScopeOwners,
+    externals,
+  };
 }
 
 /** The file checks of the workspace (specs/terms.md#file-checks), in finding order. */
@@ -280,6 +314,107 @@ export function checkWorkspace(
     termsCount: ws.terms.termsCount,
     candidates: repeatedUnregisteredCodeSpans(ws),
   };
+}
+
+export function checkMultiWorkspace(
+  thesauri: readonly { readonly name: string; readonly bytes: Uint8Array }[],
+  documents: ReadonlyMap<string, string>,
+  externalOwners?: ReadonlyMap<string, string>,
+  onlyNames?: ReadonlySet<string>,
+): WorkspaceCheck {
+  const parsed = thesauri.map((t) => ({
+    name: t.name,
+    terms: parseTermsFile(t.bytes, termsFilePath(t.name)),
+  }));
+  const scopes = computeScopes(
+    parsed.map((t) => ({ name: t.name, settings: t.terms.settings })),
+    documents.keys(),
+  );
+  const overlaps = scopeOverlaps(scopes);
+  const findings: CheckFinding[] = [];
+  let termsCount = 0;
+  const workspaces: { name: string; ws: Workspace }[] = [];
+  for (const t of parsed) {
+    const ws = analyseWorkspace(t.terms, documents, externalOwners, scopes.get(t.name));
+    workspaces.push({ name: t.name, ws });
+    if (onlyNames !== undefined && !onlyNames.has(t.name)) continue;
+    termsCount += t.terms.termsCount;
+    for (const f of fileFindings(ws)) findings.push(f);
+    for (const f of t007Findings(t.terms, overlaps.get(t.name) ?? [])) findings.push(f);
+    for (const doc of ws.documents.values()) {
+      for (const f of proseFindings(ws, doc)) findings.push(f);
+    }
+  }
+  const candidates = repeatedUnregisteredCodeSpansMulti(workspaces, documents);
+  return {
+    findings: findings.toSorted(compareFindings),
+    documentCount: documents.size,
+    termsCount,
+    candidates,
+  };
+}
+
+function t007Findings(terms: TermsFile, overlaps: readonly ScopeOverlap[]): FileFinding[] {
+  if (overlaps.length === 0) return [];
+  const pos = terms.positions.get("settings.include") ??
+    terms.positions.get("settings") ?? { line: 1, column: 1 };
+  return overlaps.map((o) => ({
+    path: terms.filePath,
+    line: pos.line,
+    column: pos.column,
+    code: "T007",
+    message:
+      o.paths.length === 1
+        ? `scope overlaps ${o.other} on ${o.paths[0]}`
+        : `scope overlaps ${o.other} on ${o.paths.length} documents (first: ${o.paths[0]})`,
+    concerns: [],
+  }));
+}
+
+function repeatedUnregisteredCodeSpansMulti(
+  workspaces: readonly { readonly name: string; readonly ws: Workspace }[],
+  documents: ReadonlyMap<string, string>,
+): RepeatedCodeSpan[] {
+  const registeredByWs = workspaces.map(
+    ({ ws }) => new Set(ws.variants.map((variant) => variant.text)),
+  );
+  const bySpan = new Map<string, Set<string>>();
+  for (const [path, text] of documents) {
+    let spans = workspaces[0]?.ws.documents.get(path)?.prose.codeSpans;
+    if (spans === undefined) {
+      for (const { ws } of workspaces) {
+        const doc = ws.documents.get(path);
+        if (doc !== undefined) {
+          spans = doc.prose.codeSpans;
+          break;
+        }
+      }
+      spans ??= parseProse(text).codeSpans;
+    }
+    const registered = new Set<string>();
+    for (const [i, { ws }] of workspaces.entries()) {
+      if (ws.documents.has(path)) {
+        for (const v of registeredByWs[i] ?? []) registered.add(v);
+      }
+    }
+    for (const span of spans) {
+      const t = normalise(span.text);
+      if (t === "" || !HAS_WORD_CHAR.test(t) || registered.has(t)) continue;
+      let paths = bySpan.get(t);
+      if (paths === undefined) {
+        paths = new Set<string>();
+        bySpan.set(t, paths);
+      }
+      paths.add(path);
+    }
+  }
+  const out: RepeatedCodeSpan[] = [];
+  for (const [text, paths] of bySpan) {
+    if (paths.size >= 2) {
+      out.push({ text, paths: [...paths].toSorted(compareUtf16) });
+    }
+  }
+  return out.toSorted((a, b) => b.paths.length - a.paths.length || compareUtf16(a.text, b.text));
 }
 
 /**
@@ -429,7 +564,7 @@ function fileFinding(
 ): FileFinding {
   const at = positionOf(ws, path);
   return {
-    path: TERMS_PATH,
+    path: ws.terms.filePath,
     line: at.line,
     column: at.column,
     code,
@@ -603,7 +738,7 @@ function checkT003(ws: Workspace): FileFinding[] {
     if (
       entry.status === "active" &&
       !isExternalOwner(entry.owner) &&
-      !ws.documents.has(entry.owner)
+      !ws.allDocumentPaths.has(entry.owner)
     ) {
       out.push(
         fileFinding(
@@ -705,7 +840,7 @@ function ownerUsedIds(ws: Workspace, owner: string): ReadonlySet<string> | undef
   if (isExternalOwner(owner)) {
     return ws.externals.get(owner);
   }
-  return ws.documents.get(owner)?.usedIds;
+  return ws.documents.get(owner)?.usedIds ?? ws.outOfScopeOwners.get(owner);
 }
 
 /** T005 (use of active entries) and T006 (owner text uses its entry), per active entry. */

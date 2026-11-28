@@ -10,10 +10,10 @@
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import type { Stats } from "node:fs";
-import { lstat, mkdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join, relative, sep } from "node:path";
 
-import { TERMS_PATH } from "./terms-file.ts";
+import { TERMS_DIR, TERMS_PATH, termsFilePath, thesaurusNameOfPath } from "./terms-file.ts";
 import { compareUtf16 } from "./text.ts";
 
 /** A failure of the workspace, reported as a tool error whose text is the message. */
@@ -37,10 +37,48 @@ export interface WorkspaceAccess {
   externalOwner(root: string, path: string): Promise<string | undefined>;
   /** The terms file's bytes; `undefined` when there is no terms file. */
   readTerms(root: string): Promise<Uint8Array | undefined>;
+  /** All discovered terms files, keyed by thesaurus name (`"default"` or slug). */
+  listTerms?(root: string): Promise<ReadonlyMap<string, Uint8Array>>;
   /** Writes the terms file, creating its directory; a `TermsError` on failure. */
   writeTerms(root: string, text: string): Promise<void>;
+  /** Writes a terms file at `path`; a `TermsError` on failure. */
+  writeTermsAt?(root: string, path: string, text: string): Promise<void>;
   /** The file system's resolved path of `path`. */
   realpath(path: string): Promise<string>;
+}
+
+export interface DiscoveredTerms {
+  readonly name: string;
+  readonly path: string;
+  readonly bytes: Uint8Array;
+}
+
+/** Discovers all terms files using `io.listTerms` when available, else `io.readTerms`. */
+export async function discoverTerms(io: WorkspaceAccess, root: string): Promise<DiscoveredTerms[]> {
+  if (io.listTerms !== undefined) {
+    const map = await io.listTerms(root);
+    return [...map.entries()]
+      .map(([name, bytes]) => ({ name, path: termsFilePath(name), bytes }))
+      .toSorted((a, b) =>
+        a.name === "default" ? -1 : b.name === "default" ? 1 : compareUtf16(a.name, b.name),
+      );
+  }
+  const bytes = await io.readTerms(root);
+  return bytes === undefined ? [] : [{ name: "default", path: TERMS_PATH, bytes }];
+}
+
+/** Writes a terms file at `path` using `io.writeTermsAt` when available, else `io.writeTerms`. */
+export async function writeTermsFileAt(
+  io: WorkspaceAccess,
+  root: string,
+  path: string,
+  text: string,
+): Promise<void> {
+  if (io.writeTermsAt !== undefined) {
+    await io.writeTermsAt(root, path, text);
+    return;
+  }
+  await io.writeTerms(root, text);
 }
 
 /** Git's output limit; a listing beyond it fails as `git failed`. */
@@ -151,6 +189,29 @@ export function workspacePathOf(root: string, absolute: string): string | undefi
   return segments.join("/");
 }
 
+async function writeTermsAtPath(root: string, path: string, text: string): Promise<void> {
+  let temporary: string | undefined;
+  try {
+    await mkdir(join(root, dirname(path)), { recursive: true });
+    // The new text goes to a new file, renamed over the target, so a failed write leaves the
+    // previous terms file as it was and removes the new file (specs/terms.md#terms-file).
+    const target = await termsTarget(join(root, path));
+    temporary = temporaryName(target);
+    await writeFile(temporary, text, "utf8");
+    await rename(temporary, target);
+    temporary = undefined;
+  } catch (error) {
+    if (temporary !== undefined) {
+      try {
+        await rm(temporary, { force: true });
+      } catch {
+        // The write's failure is the error reported; removing the new file is best effort.
+      }
+    }
+    throw new TermsError(`cannot write ${path}: ${fileProblem(error)}`);
+  }
+}
+
 /** The workspace I/O of a real Git working tree and file system. */
 export const realWorkspace: WorkspaceAccess = {
   async root(cwd, signal) {
@@ -204,27 +265,37 @@ export const realWorkspace: WorkspaceAccess = {
     }
   },
 
-  async writeTerms(root, text) {
-    let temporary: string | undefined;
+  async listTerms(root) {
+    let entries: string[];
     try {
-      await mkdir(join(root, dirname(TERMS_PATH)), { recursive: true });
-      // The new text goes to a new file, renamed over the target, so a failed write leaves the
-      // previous terms file as it was and removes the new file (specs/terms.md#terms-file).
-      const target = await termsTarget(join(root, TERMS_PATH));
-      temporary = temporaryName(target);
-      await writeFile(temporary, text, "utf8");
-      await rename(temporary, target);
-      temporary = undefined;
+      entries = await readdir(join(root, TERMS_DIR));
     } catch (error) {
-      if (temporary !== undefined) {
-        try {
-          await rm(temporary, { force: true });
-        } catch {
-          // The write's failure is the error reported; removing the new file is best effort.
-        }
-      }
-      throw new TermsError(`cannot write ${TERMS_PATH}: ${fileProblem(error)}`);
+      const code = errorCode(error);
+      if (code === "ENOENT" || code === "ENOTDIR") return new Map();
+      throw new TermsError(`cannot read ${TERMS_DIR}: ${fileProblem(error)}`);
     }
+    const found = new Map<string, Uint8Array>();
+    for (const entry of entries) {
+      const path = `${TERMS_DIR}/${entry}`;
+      const name = thesaurusNameOfPath(path);
+      if (name === undefined) continue;
+      try {
+        found.set(name, await readFile(join(root, path)));
+      } catch (error) {
+        const code = errorCode(error);
+        if (code === "ENOENT" || code === "ENOTDIR") continue;
+        throw new TermsError(`cannot read ${path}: ${fileProblem(error)}`);
+      }
+    }
+    return found;
+  },
+
+  async writeTerms(root, text) {
+    await writeTermsAtPath(root, TERMS_PATH, text);
+  },
+
+  async writeTermsAt(root, path, text) {
+    await writeTermsAtPath(root, path, text);
   },
 
   realpath: (path) => realpath(path),

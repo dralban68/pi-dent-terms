@@ -13,15 +13,17 @@ import type { AgentToolResult, ToolDefinition } from "@earendil-works/pi-coding-
 import { Type, type Static } from "typebox";
 
 import {
-  checkDocuments,
-  checkWorkspace,
+  checkMultiWorkspace,
   entryUses,
   isExternalOwner,
+  proseFindings,
+  analyseWorkspace,
   type EntryUse,
+  type ProseFinding,
   type RepeatedCodeSpan,
 } from "./checks.ts";
 import {
-  checkChanges,
+  checkChangesMulti,
   isWorkspacePath,
   validateChanges,
   type Change,
@@ -29,29 +31,39 @@ import {
 } from "./changes.ts";
 import {
   runOperation,
+  updateScopeSettings,
   type Edit,
   type OperationParams,
   type OperationSummary,
   type RejectCandidate,
 } from "./operations.ts";
+import { computeScopes } from "./scope.ts";
 import {
   TERMS_PATH,
+  isValidGlob,
   parseTermsFile,
+  termsFilePath,
   type Entry,
   type EntryRecord,
   type Key,
   type Status,
   type TermsFile,
 } from "./terms-file.ts";
-import { compareUtf16, findingText, normalise, quote } from "./text.ts";
-import { TermsError, type WorkspaceAccess } from "./workspace.ts";
+import { compareFindings, compareUtf16, findingText, normalise, quote } from "./text.ts";
+import {
+  TermsError,
+  discoverTerms,
+  writeTermsFileAt,
+  type DiscoveredTerms,
+  type WorkspaceAccess,
+} from "./workspace.ts";
 
 // ---------------------------------------------------------------------------
 // Schema (specs/terms-tool.md#parameter-schema) and model-facing texts (specs/terms-tool.md#model-facing-texts)
 // ---------------------------------------------------------------------------
 
 /** The model-facing `description` of the tool (specs/terms-tool.md#model-facing-texts). */
-export const TERMS_DESCRIPTION = `Manage this workspace's thesaurus in .pi/pi-dent/terms.yaml, one preferred label per concept and no synonyms, and check the workspace's Markdown documents against it. find looks entries up by id, label, reject phrase, form, or meaning, optionally filtered by status, key, group, or owner (a filter alone lists every entry it admits), and lists each match with its meaning, status, owner, and related entries; use it to learn what a term means and before writing a domain term you are unsure of; with uses: true, it also lists each match's prose occurrences and code-span uses with line, column, and enclosing heading. check reports findings for the terms file and for every Markdown document not ignored by git, plus repeated unregistered code spans as advisory candidates; with paths, it runs prose checks on those documents only; with changes, each the changed file's path, its text before the change (null when new), and from when moved, it reports only the findings the changes introduced and lists label occurrences on changed lines, to confirm each means its entry; list every file you changed, .pi/pi-dent/terms.yaml included after an operation, and keep each before text the same across checks. add, update, rename, merge, split, deprecate, and reown change the terms file and record the change in each changed entry's history; ids are never removed. update changes an active entry's key, meaning, reject phrases, or symmetric distinguish relations, recording a replaced meaning in history, and with status active returns a deprecated entry to active; give at least one effective change. local entries are used only by their owner. An entire normalised code span matching an active label or form, or its capitalised variant, counts as a use, never an occurrence to rewrite. Owners can be workspace-relative paths with leading ../ for external files. import fills an empty terms file from a Markdown table with the columns Term, Meaning, Owner, and Avoid or distinguish. No action edits a document: the result lists the occurrences to rewrite, with a suggested text where there is one; apply them with your edit tool. To keep one occurrence on purpose, put <!-- terms-ignore P001: reason --> (or P002) on its line or as a standalone comment before it; a standalone comment targets the first nonblank line after its block.`;
+export const TERMS_DESCRIPTION = `Manage this workspace's thesauri in .pi/pi-dent/terms.yaml ("default") and .pi/pi-dent/terms.<name>.yaml (named), one preferred label per concept and no synonyms, and check the workspace's Markdown documents against them. Pass thesaurus to target a specific thesaurus, or omit it to search/check all thesauri or infer the target from owner, path, or id; pass include/exclude on add, update, or import to configure a thesaurus's document scope. find looks entries up by id, label, reject phrase, form, or meaning, optionally filtered by status, key, group, or owner (a filter alone lists every entry it admits), and lists each match with its meaning, status, owner, and related entries; use it to learn what a term means and before writing a domain term you are unsure of; with uses: true, it also lists each match's prose occurrences and code-span uses with line, column, and enclosing heading. check reports findings for the terms files and for every Markdown document not ignored by git, plus repeated unregistered code spans as advisory candidates; with paths, it runs prose checks on those documents only; with changes, each the changed file's path, its text before the change (null when new), and from when moved, it reports only the findings the changes introduced and lists label occurrences on changed lines, to confirm each means its entry; list every file you changed, .pi/pi-dent/terms.yaml included after an operation, and keep each before text the same across checks. add, update, rename, merge, split, deprecate, and reown change the terms file and record the change in each changed entry's history; ids are never removed. update changes an active entry's key, meaning, reject phrases, or symmetric distinguish relations, recording a replaced meaning in history, and with status active returns a deprecated entry to active; give at least one effective change. local entries are used only by their owner. An entire normalised code span matching an active label or form, or its capitalised variant, counts as a use, never an occurrence to rewrite. Owners can be workspace-relative paths with leading ../ for external files. import fills an empty terms file from a Markdown table with the columns Term, Meaning, Owner, and Avoid or distinguish. No action edits a document: the result lists the occurrences to rewrite, with a suggested text where there is one; apply them with your edit tool. To keep one occurrence on purpose, put <!-- terms-ignore P001: reason --> (or P002) on its line or as a standalone comment before it; a standalone comment targets the first nonblank line after its block.`;
 
 /** The model-facing `promptSnippet` of the tool (specs/terms-tool.md#model-facing-texts). */
 export const TERMS_PROMPT_SNIPPET = "Look up, check, and change the workspace's thesaurus of terms";
@@ -60,10 +72,16 @@ const ACTION_DESCRIPTION =
   "find: look entries up. check: report findings. add, update, rename, merge, split, deprecate, reown, import: change the terms file.";
 
 const FIELD_DESCRIPTIONS = {
+  thesaurus:
+    'Optional thesaurus name ("default" or slug); when omitted, find/check cover all thesauri and mutations infer from owner, path, or id.',
+  include:
+    "For add, update, or import: workspace-relative glob patterns selecting documents in this thesaurus's scope.",
+  exclude:
+    "For add, update, or import: workspace-relative glob patterns excluded from this thesaurus's scope.",
   query:
     "For find: text to look for in ids, labels, reject phrases, forms, and meanings, ignoring case; optional when a filter (status, key, group, owner) is given.",
   uses: "For find: when true, list each match's prose occurrences and code-span uses with line, column, and enclosing heading.",
-  id: 'The entry\'s id, a lowercase slug such as "rendered-view"; for add, the new id.',
+  id: 'The entry\'s id, a lowercase slug such as "rendered-view"; for add, the new id; optional on update when include or exclude is set.',
   label: "For add and rename: the one preferred term, in base form, lowercase unless a name.",
   meaning: "For add (required) or update (optional): one sentence saying what the concept is.",
   owner:
@@ -116,6 +134,9 @@ export const TermsSchema = Type.Object(
       ],
       { description: ACTION_DESCRIPTION },
     ),
+    thesaurus: optionalString(FIELD_DESCRIPTIONS.thesaurus),
+    include: optionalStrings(FIELD_DESCRIPTIONS.include),
+    exclude: optionalStrings(FIELD_DESCRIPTIONS.exclude),
     query: optionalString(FIELD_DESCRIPTIONS.query),
     uses: Type.Optional(
       Type.Union([Type.Boolean(), Type.Null()], { description: FIELD_DESCRIPTIONS.uses }),
@@ -186,6 +207,9 @@ export type OperationAction = Exclude<Action, "find" | "check">;
 
 /** The parameter fields, in the table order of specs/terms-tool.md#parameter-schema. */
 type Field =
+  | "thesaurus"
+  | "include"
+  | "exclude"
   | "query"
   | "uses"
   | "id"
@@ -210,6 +234,9 @@ type Field =
   | "paths";
 
 const FIELDS: readonly Field[] = [
+  "thesaurus",
+  "include",
+  "exclude",
   "query",
   "uses",
   "id",
@@ -235,6 +262,7 @@ const FIELDS: readonly Field[] = [
 ];
 
 const STRING_FIELDS: readonly Field[] = [
+  "thesaurus",
   "query",
   "id",
   "label",
@@ -245,6 +273,8 @@ const STRING_FIELDS: readonly Field[] = [
 ];
 
 const LIST_FIELDS = [
+  "include",
+  "exclude",
   "reject",
   "distinguish",
   "addReject",
@@ -259,10 +289,26 @@ const LIST_FIELDS = [
 
 /** The fields each action accepts (specs/terms-tool.md#parameter-schema). */
 const ACCEPTS: Record<Action, readonly Field[]> = {
-  find: ["query", "uses", "status", "key", "group", "owner"],
-  check: ["changes", "paths"],
-  add: ["id", "label", "meaning", "owner", "group", "key", "reject", "distinguish", "forms"],
+  find: ["thesaurus", "query", "uses", "status", "key", "group", "owner"],
+  check: ["thesaurus", "changes", "paths"],
+  add: [
+    "thesaurus",
+    "include",
+    "exclude",
+    "id",
+    "label",
+    "meaning",
+    "owner",
+    "group",
+    "key",
+    "reject",
+    "distinguish",
+    "forms",
+  ],
   update: [
+    "thesaurus",
+    "include",
+    "exclude",
     "id",
     "status",
     "key",
@@ -272,12 +318,12 @@ const ACCEPTS: Record<Action, readonly Field[]> = {
     "addDistinguish",
     "removeDistinguish",
   ],
-  rename: ["id", "label", "forms"],
-  merge: ["id", "into"],
-  split: ["id", "into"],
-  deprecate: ["id", "reason", "replacedBy"],
-  reown: ["id", "owner"],
-  import: ["path"],
+  rename: ["thesaurus", "id", "label", "forms"],
+  merge: ["thesaurus", "id", "into"],
+  split: ["thesaurus", "id", "into"],
+  deprecate: ["thesaurus", "id", "reason", "replacedBy"],
+  reown: ["thesaurus", "id", "owner"],
+  import: ["thesaurus", "include", "exclude", "path"],
 };
 
 /** The fields each action requires (specs/terms-tool.md#parameter-schema). */
@@ -285,7 +331,7 @@ const REQUIRED: Record<Action, readonly Field[]> = {
   find: [],
   check: [],
   add: ["id", "label", "meaning", "owner", "group", "key"],
-  update: ["id"],
+  update: [],
   rename: ["id", "label"],
   merge: ["id", "into"],
   split: ["id", "into"],
@@ -301,6 +347,9 @@ const REQUIRED: Record<Action, readonly Field[]> = {
 /** A call's arguments with null counted as absent and strings other than `before` trimmed. */
 interface Args {
   readonly action: Action;
+  readonly thesaurus?: string | undefined;
+  readonly include?: readonly string[] | undefined;
+  readonly exclude?: readonly string[] | undefined;
   readonly query?: string | undefined;
   readonly uses?: boolean | undefined;
   readonly id?: string | undefined;
@@ -352,6 +401,9 @@ function list(value: readonly string[] | null | undefined): string[] | undefined
 export function cleanArgs(params: TermsParams): Args {
   return {
     action: params.action,
+    thesaurus: trimmedText(params.thesaurus),
+    include: list(params.include),
+    exclude: list(params.exclude),
     query: trimmedText(params.query),
     uses: given(params.uses),
     id: trimmedText(params.id),
@@ -393,6 +445,14 @@ export function validate(args: Args): string | undefined {
     if (REQUIRED[action].includes(field) && args[field] === undefined) {
       return `action ${action} requires ${field}`;
     }
+  }
+  if (
+    action === "update" &&
+    args.id === undefined &&
+    args.include === undefined &&
+    args.exclude === undefined
+  ) {
+    return "action update requires id";
   }
   for (const field of STRING_FIELDS) {
     if (args[field] === "") return `${field} must be a non-empty string`;
@@ -437,6 +497,22 @@ export function validate(args: Args): string | undefined {
         return `paths[${i}] repeats ${quote(p)}`;
       }
       seen.add(p);
+    }
+  }
+  if (
+    args.thesaurus !== undefined &&
+    args.thesaurus !== "default" &&
+    !/^[a-z0-9]+(-[a-z0-9]+)*$/u.test(args.thesaurus)
+  ) {
+    return 'thesaurus must be "default" or match ^[a-z0-9]+(-[a-z0-9]+)*$';
+  }
+  for (const field of ["include", "exclude"] as const) {
+    const patterns = args[field];
+    if (patterns === undefined) continue;
+    for (const [i, pattern] of patterns.entries()) {
+      if (!isValidGlob(pattern)) {
+        return `${field}[${i}] must be a valid glob pattern`;
+      }
     }
   }
   return undefined;
@@ -555,9 +631,10 @@ async function perform(args: Args, dependencies: TermsDependencies): Promise<Ter
   const root = await io.root(cwd, signal);
   if (args.action === "find") {
     const docs = args.uses === true ? await io.documents(root, signal) : undefined;
-    const bytes = await io.readTerms(root);
-    if (bytes === undefined) return failure(NO_TERMS_FILE);
-    return find(args, parseTermsFile(bytes), docs);
+    const discovered = await discoverTerms(io, root);
+    const selected = selectThesauri(discovered, args.thesaurus);
+    if ("error" in selected) return failure(selected.error);
+    return findMulti(args, selected.list, docs);
   }
   if (args.action === "check") {
     if (args.paths !== undefined) {
@@ -571,66 +648,145 @@ async function perform(args: Args, dependencies: TermsDependencies): Promise<Ter
           targeted.set(path, text);
         }
       }
-      const bytes = await io.readTerms(root);
-      if (bytes === undefined) return failure(NO_TERMS_FILE);
+      const discovered = await discoverTerms(io, root);
+      const selected = selectThesauri(discovered, args.thesaurus);
+      if ("error" in selected) return failure(selected.error);
       if (missingPath !== undefined) return failure(`${missingPath} is not a document`);
-      return checkPaths(bytes, targeted);
+      return checkPathsMulti(discovered, targeted, args.thesaurus);
     }
     const documents = await io.documents(root, signal);
-    const bytes = await io.readTerms(root);
-    if (bytes === undefined) return failure(NO_TERMS_FILE);
-    return check(bytes, documents, await gatherExternalOwners(bytes, root, io), args.changes);
+    const discovered = await discoverTerms(io, root);
+    const selected = selectThesauri(discovered, args.thesaurus);
+    if ("error" in selected) return failure(selected.error);
+    const onlyNames = args.thesaurus === undefined ? undefined : new Set([args.thesaurus]);
+    return checkMulti(
+      discovered,
+      documents,
+      await gatherExternalOwnersMulti(selected.list, root, io),
+      args.changes,
+      onlyNames,
+    );
   }
   const documents = await io.documents(root, signal);
-  const bytes = await io.readTerms(root);
-  return operate(args, args.action, root, bytes, documents, dependencies);
+  const discovered = await discoverTerms(io, root);
+  return operateMulti(args, args.action, root, discovered, documents, dependencies);
+}
+
+function selectThesauri(
+  discovered: readonly DiscoveredTerms[],
+  requested: string | undefined,
+): { readonly list: readonly DiscoveredTerms[] } | { readonly error: string } {
+  if (requested !== undefined) {
+    const found = discovered.find((d) => d.name === requested);
+    if (found === undefined) return { error: `no terms file at ${termsFilePath(requested)}` };
+    return { list: [found] };
+  }
+  if (discovered.length === 0) return { error: NO_TERMS_FILE };
+  return { list: discovered };
 }
 
 // --- find (specs/terms-tool.md#find) ----------------------------------------------------
 
-function find(args: Args, terms: TermsFile, documents?: ReadonlyMap<string, string>): TermsOutcome {
+interface MatchedEntry {
+  readonly thesaurus: string;
+  readonly entry: Entry;
+  readonly terms: TermsFile;
+  readonly byId: ReadonlyMap<string, Entry>;
+}
+
+function findMulti(
+  args: Args,
+  selected: readonly DiscoveredTerms[],
+  documents?: ReadonlyMap<string, string>,
+): TermsOutcome {
   const query = args.query === undefined ? undefined : normalise(args.query);
   const group = args.group === undefined ? undefined : normalise(args.group);
-  const byId = new Map<string, Entry>(
-    terms.entries.map((record) => [record.entry.id, record.entry]),
-  );
-  const matching = terms.entries
-    .map((record) => record.entry)
-    .filter((entry) => matches(entry, args, query, group));
-  const ordered = query === undefined ? matching.toSorted(byIdOrder) : labelFirst(matching, query);
+  const parsed = selected.map((d) => ({
+    name: d.name,
+    path: d.path,
+    terms: parseTermsFile(d.bytes, d.path),
+  }));
+  const matching: MatchedEntry[] = [];
+  for (const t of parsed) {
+    const byId = new Map<string, Entry>(
+      t.terms.entries.map((record) => [record.entry.id, record.entry]),
+    );
+    for (const record of t.terms.entries) {
+      if (matches(record.entry, args, query, group)) {
+        matching.push({ thesaurus: t.name, entry: record.entry, terms: t.terms, byId });
+      }
+    }
+  }
+  const ordered =
+    query === undefined
+      ? matching.toSorted((a, b) => compareUtf16(a.entry.id, b.entry.id))
+      : labelFirstMatched(matching, query);
   const search = searchText(args, query, group);
   const includeUses = args.uses === true && documents !== undefined;
-  const usesById =
-    includeUses && ordered.length > 0
-      ? entryUses(terms, documents, new Set(ordered.map((entry) => entry.id)))
-      : new Map<string, EntryUse[]>();
+  const usesByKey = new Map<string, EntryUse[]>();
+  if (includeUses && ordered.length > 0 && documents !== undefined) {
+    const scopes = computeScopes(
+      parsed.map((t) => ({ name: t.name, settings: t.terms.settings })),
+      documents.keys(),
+    );
+    for (const t of parsed) {
+      const ids = new Set(ordered.filter((m) => m.thesaurus === t.name).map((m) => m.entry.id));
+      if (ids.size === 0) continue;
+      const scope = scopes.get(t.name);
+      const scopedDocs =
+        scope === undefined
+          ? documents
+          : new Map([...documents].filter(([path]) => scope.has(path)));
+      for (const [id, uses] of entryUses(t.terms, scopedDocs, ids)) {
+        usesByKey.set(`${t.name}\0${id}`, uses);
+      }
+    }
+  }
 
   const lines: string[] = [];
   if (ordered.length === 0) {
     lines.push(`No entry matches ${search}`);
   } else {
     lines.push(`${ordered.length} entries match ${search}:`);
-    for (const entry of ordered) {
+    for (const m of ordered) {
+      const key = `${m.thesaurus}\0${m.entry.id}`;
       for (const line of entryLines(
-        entry,
-        terms,
-        byId,
-        includeUses ? (usesById.get(entry.id) ?? []) : undefined,
+        m.entry,
+        m.terms,
+        m.byId,
+        includeUses ? (usesByKey.get(key) ?? []) : undefined,
+        m.thesaurus === "default" ? undefined : m.thesaurus,
       )) {
         lines.push(line);
       }
     }
   }
-  if (terms.t001.length > 0) {
-    lines.push(`${TERMS_PATH} has ${terms.t001.length} T001 findings; run check`);
+  for (const t of parsed) {
+    if (t.terms.t001.length > 0) {
+      lines.push(`${t.path} has ${t.terms.t001.length} T001 findings; run check`);
+    }
   }
-  const ids = ordered.map((entry) => entry.id);
+  const ids = ordered.map((m) => m.entry.id);
   return success(
     lines,
     includeUses
-      ? { action: "find", ids, uses: ordered.flatMap((entry) => usesById.get(entry.id) ?? []) }
+      ? {
+          action: "find",
+          ids,
+          uses: ordered.flatMap((m) => usesByKey.get(`${m.thesaurus}\0${m.entry.id}`) ?? []),
+        }
       : { action: "find", ids },
   );
+}
+
+function labelFirstMatched(entries: readonly MatchedEntry[], query: string): MatchedEntry[] {
+  const needle = query.toLowerCase();
+  const isExact = (m: MatchedEntry): boolean => normalise(m.entry.label).toLowerCase() === needle;
+  const byId = (a: MatchedEntry, b: MatchedEntry): number => compareUtf16(a.entry.id, b.entry.id);
+  return [
+    ...entries.filter(isExact).toSorted(byId),
+    ...entries.filter((m) => !isExact(m)).toSorted(byId),
+  ];
 }
 
 /** True when every condition of specs/terms-tool.md#find that is present holds for an entry. */
@@ -648,16 +804,6 @@ function matches(
   return true;
 }
 
-/** The matches with the label-equal ones first, each part in ascending id order (specs/terms-tool.md#find). */
-function labelFirst(entries: readonly Entry[], query: string): Entry[] {
-  const needle = query.toLowerCase();
-  const isExact = (entry: Entry): boolean => normalise(entry.label).toLowerCase() === needle;
-  return [
-    ...entries.filter(isExact).toSorted(byIdOrder),
-    ...entries.filter((entry) => !isExact(entry)).toSorted(byIdOrder),
-  ];
-}
-
 /** `<search>`: the present parts joined by `, `, in the order of specs/terms-tool.md#find. */
 function searchText(args: Args, query: string | undefined, group: string | undefined): string {
   const parts: string[] = [];
@@ -667,10 +813,6 @@ function searchText(args: Args, query: string | undefined, group: string | undef
   if (group !== undefined) parts.push(`group ${quote(group)}`);
   if (args.owner !== undefined) parts.push(`owner ${args.owner}`);
   return parts.join(", ");
-}
-
-function byIdOrder(a: Entry, b: Entry): number {
-  return compareUtf16(a.id, b.id);
 }
 
 /** True when `<query>`, lower-cased, is a substring of one of an entry's texts (specs/terms-tool.md#find). */
@@ -691,13 +833,15 @@ function entryLines(
   terms: TermsFile,
   byId: ReadonlyMap<string, Entry>,
   uses?: readonly EntryUse[],
+  thesaurus?: string,
 ): string[] {
   const reference = (id: string): string => {
     const target = byId.get(id);
     return target === undefined ? `${id} (not an entry)` : `${id} ${quote(target.label)}`;
   };
+  const suffix = thesaurus === undefined ? "" : ` · thesaurus ${thesaurus}`;
   const lines = [
-    `${entry.id} ${quote(entry.label)} · ${entry.status} · ${entry.key} · ${entry.group} · owner ${entry.owner}`,
+    `${entry.id} ${quote(entry.label)} · ${entry.status} · ${entry.key} · ${entry.group} · owner ${entry.owner}${suffix}`,
     `  meaning: ${entry.meaning}`,
   ];
   if (entry.reject.length > 0) {
@@ -720,8 +864,10 @@ function entryLines(
     } else {
       lines.push(`  uses: ${uses.length}`);
       for (const u of uses) {
-        const suffix = u.heading === null ? "" : ` · ${quote(u.heading)}`;
-        lines.push(`    ${u.path}:${u.line}:${u.column} ${u.kind} ${quote(u.text)}${suffix}`);
+        const headingSuffix = u.heading === null ? "" : ` · ${quote(u.heading)}`;
+        lines.push(
+          `    ${u.path}:${u.line}:${u.column} ${u.kind} ${quote(u.text)}${headingSuffix}`,
+        );
       }
     }
   }
@@ -739,33 +885,72 @@ function distinguishIds(entry: Entry, records: readonly EntryRecord[]): string[]
 
 // --- check (specs/terms-tool.md#check) ---------------------------------------------------
 
-function checkPaths(bytes: Uint8Array, documents: ReadonlyMap<string, string>): TermsOutcome {
-  const result = checkDocuments(bytes, documents);
-  const header = `${result.findings.length} findings · ${documents.size} documents · ${result.termsCount} entries`;
-  const findings: FindingDetail[] = result.findings.map((finding) => ({
+function checkPathsMulti(
+  discovered: readonly DiscoveredTerms[],
+  documents: ReadonlyMap<string, string>,
+  onlyThesaurus?: string,
+): TermsOutcome {
+  const parsed = discovered.map((d) => ({
+    name: d.name,
+    path: d.path,
+    terms: parseTermsFile(d.bytes, d.path),
+  }));
+  const scopes = computeScopes(
+    parsed.map((t) => ({ name: t.name, settings: t.terms.settings })),
+    documents.keys(),
+  );
+  const checked =
+    onlyThesaurus === undefined ? parsed : parsed.filter((t) => t.name === onlyThesaurus);
+  const rawFindings: ProseFinding[] = [];
+  let termsCount = 0;
+  for (const t of checked) {
+    termsCount += t.terms.termsCount;
+    const scope = scopes.get(t.name);
+    const scopedDocs = new Map<string, string>();
+    for (const [path, text] of documents) {
+      if (scope?.has(path)) scopedDocs.set(path, text);
+    }
+    if (scopedDocs.size === 0) continue;
+    const ws = analyseWorkspace(t.terms, scopedDocs);
+    for (const doc of ws.documents.values()) {
+      for (const f of proseFindings(ws, doc)) rawFindings.push(f);
+    }
+  }
+  const sorted = rawFindings.toSorted(compareFindings);
+  const header = `${sorted.length} findings · ${documents.size} documents · ${termsCount} entries`;
+  const findings: FindingDetail[] = sorted.map((finding) => ({
     path: finding.path,
     line: finding.line,
     column: finding.column,
     code: finding.code,
     message: finding.message,
   }));
-  const lines = [header, ...result.findings.map((finding) => findingText(finding))];
-  if (result.t001Count > 0) {
-    lines.push(`${TERMS_PATH} has ${result.t001Count} T001 findings; run check`);
+  const lines = [header, ...sorted.map((finding) => findingText(finding))];
+  for (const t of checked) {
+    if (t.terms.t001.length > 0) {
+      lines.push(`${t.path} has ${t.terms.t001.length} T001 findings; run check`);
+    }
   }
   return success(lines, { action: "check", findings });
 }
 
-function check(
-  bytes: Uint8Array,
+function checkMulti(
+  discovered: readonly DiscoveredTerms[],
   documents: ReadonlyMap<string, string>,
   externalOwners: ReadonlyMap<string, string>,
   changes?: readonly Change[],
+  onlyNames?: ReadonlySet<string>,
 ): TermsOutcome {
   const result =
     changes === undefined
-      ? { ...checkWorkspace(bytes, documents, externalOwners), occurrences: undefined }
-      : { ...checkChanges(bytes, documents, externalOwners, changes), candidates: undefined };
+      ? {
+          ...checkMultiWorkspace(discovered, documents, externalOwners, onlyNames),
+          occurrences: undefined,
+        }
+      : {
+          ...checkChangesMulti(discovered, documents, externalOwners, changes, onlyNames),
+          candidates: undefined,
+        };
   const header =
     changes === undefined
       ? `${result.findings.length} findings · ${documents.size} documents · ${result.termsCount} entries`
@@ -876,26 +1061,58 @@ function toOperation(args: Args): OperationParams {
   }
 }
 
-async function operate(
+async function operateMulti(
   args: Args,
   action: OperationAction,
   root: string,
-  bytes: Uint8Array | undefined,
+  discovered: readonly DiscoveredTerms[],
   documents: ReadonlyMap<string, string>,
   dependencies: TermsDependencies,
 ): Promise<TermsOutcome> {
+  const target = resolveOperationTarget(args, discovered, documents);
+  if ("error" in target) return failure(target.error);
+  const targetPath = termsFilePath(target.name);
+  const existing = discovered.find((d) => d.name === target.name);
+
+  if (action === "update" && args.id === undefined) {
+    const res = updateScopeSettings({
+      termsBytes: existing?.bytes,
+      filePath: targetPath,
+      include: args.include,
+      exclude: args.exclude,
+    });
+    if (!res.ok) return failure(res.refusal);
+    await writeTermsFileAt(dependencies.io, root, targetPath, res.text);
+    return success([`Updated settings · ${targetPath} written`, "No occurrences to edit."], {
+      action: "update",
+      edits: [],
+    });
+  }
+
+  const settingsOverride =
+    args.include === undefined && args.exclude === undefined
+      ? undefined
+      : {
+          ...(args.include === undefined ? {} : { include: args.include }),
+          ...(args.exclude === undefined ? {} : { exclude: args.exclude }),
+        };
+  const scope = computeTargetScope(target.name, discovered, documents, settingsOverride);
+
   const date = dependencies.today();
   const result = runOperation({
-    termsBytes: bytes,
+    termsBytes: existing?.bytes,
+    filePath: targetPath,
     documents,
+    scope,
+    settings: settingsOverride,
     date,
     op: toOperation(args),
   });
   if (!result.ok) return failure(result.refusal);
-  await dependencies.io.writeTerms(root, result.text);
+  await writeTermsFileAt(dependencies.io, root, targetPath, result.text);
 
   const lines = [
-    `${summaryLine(args, result.summary)} · ${TERMS_PATH} written`,
+    `${summaryLine(args, result.summary)} · ${targetPath} written`,
     ...editLines(result.edits),
   ];
   const edits = result.edits.map((edit) => editDetail(edit));
@@ -909,14 +1126,85 @@ async function operate(
   });
 }
 
-async function gatherExternalOwners(
-  bytes: Uint8Array,
+function resolveOperationTarget(
+  args: Args,
+  discovered: readonly DiscoveredTerms[],
+  documents: ReadonlyMap<string, string>,
+): { readonly name: string } | { readonly error: string } {
+  if (args.thesaurus !== undefined) return { name: args.thesaurus };
+  if (args.action === "add" || args.action === "import") {
+    const path = args.action === "add" ? need(args.owner) : need(args.path);
+    if (args.action === "add" && isExternalOwner(path)) return { name: "default" };
+    if (discovered.length === 0) return { name: "default" };
+    const parsed = discovered.map((d) => ({
+      name: d.name,
+      settings: parseTermsFile(d.bytes, d.path).settings,
+    }));
+    const scopes = computeScopes(parsed, new Set([...documents.keys(), path]));
+    const matching = parsed.filter((t) => scopes.get(t.name)?.has(path)).map((t) => t.name);
+    if (matching.length > 1) {
+      const field = args.action === "add" ? "owner" : "path";
+      return {
+        error: `${field} ${path} matches multiple thesauri (${matching.join(", ")}); pass thesaurus`,
+      };
+    }
+    return { name: matching[0] ?? "default" };
+  }
+  if (args.id !== undefined) {
+    const id = args.id;
+    const matching = discovered
+      .filter((d) => parseTermsFile(d.bytes, d.path).existingIds.has(id))
+      .map((d) => d.name);
+    if (matching.length > 1) {
+      return {
+        error: `id ${id} exists in multiple thesauri (${matching.join(", ")}); pass thesaurus`,
+      };
+    }
+    if (matching.length === 1) return { name: matching[0] ?? "default" };
+    if (discovered.length > 1) return { error: `no entry ${id} in any thesaurus` };
+    return { name: discovered[0]?.name ?? "default" };
+  }
+  if (discovered.length > 1) {
+    return { error: "action update requires thesaurus when multiple thesauri exist" };
+  }
+  return { name: discovered[0]?.name ?? "default" };
+}
+
+function computeTargetScope(
+  targetName: string,
+  discovered: readonly DiscoveredTerms[],
+  documents: ReadonlyMap<string, string>,
+  settingsOverride?: { readonly include?: readonly string[]; readonly exclude?: readonly string[] },
+): ReadonlySet<string> | undefined {
+  if (discovered.length <= 1 && settingsOverride === undefined && targetName === "default") {
+    return undefined;
+  }
+  const entries = discovered.map((d) => ({
+    name: d.name,
+    settings: parseTermsFile(d.bytes, d.path).settings,
+  }));
+  const idx = entries.findIndex((t) => t.name === targetName);
+  if (idx >= 0) {
+    const current = entries[idx];
+    if (current !== undefined && settingsOverride !== undefined) {
+      entries[idx] = { name: current.name, settings: { ...current.settings, ...settingsOverride } };
+    }
+  } else {
+    entries.push({ name: targetName, settings: settingsOverride ?? {} });
+  }
+  return computeScopes(entries, documents.keys()).get(targetName);
+}
+
+async function gatherExternalOwnersMulti(
+  thesauri: readonly DiscoveredTerms[],
   root: string,
   io: WorkspaceAccess,
 ): Promise<ReadonlyMap<string, string>> {
   const paths = new Set<string>();
-  for (const { entry } of parseTermsFile(bytes).entries) {
-    if (entry.status === "active" && isExternalOwner(entry.owner)) paths.add(entry.owner);
+  for (const t of thesauri) {
+    for (const { entry } of parseTermsFile(t.bytes, t.path).entries) {
+      if (entry.status === "active" && isExternalOwner(entry.owner)) paths.add(entry.owner);
+    }
   }
   const owners = new Map<string, string>();
   for (const path of paths) {

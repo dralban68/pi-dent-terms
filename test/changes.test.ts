@@ -102,23 +102,23 @@ test("5.4 validity: each condition's error text, from the first failing item", (
   const cases: [Change[], string | undefined][] = [
     [
       [{ path: "x.txt", before: null }],
-      "changes[0].path must be .pi/pi-dent/terms.yaml or a workspace path ending with .md",
+      "changes[0].path must be a terms file path or a workspace path ending with .md",
     ],
     [
       [{ path: "../a.md", before: null }],
-      "changes[0].path must be .pi/pi-dent/terms.yaml or a workspace path ending with .md",
+      "changes[0].path must be a terms file path or a workspace path ending with .md",
     ],
     [
       [{ path: "docs/a.md", from: "b/./c.md", before: "" }],
-      "changes[0].from must be .pi/pi-dent/terms.yaml or a workspace path ending with .md",
+      "changes[0].from must be a terms file path or a workspace path ending with .md",
     ],
     [
       [{ path: "docs/a.md", from: TERMS, before: "" }],
-      `changes[0].from must be .pi/pi-dent/terms.yaml exactly when path is`,
+      "changes[0].from must be the same terms file path as path",
     ],
     [
       [{ path: TERMS, from: "docs/a.md", before: "" }],
-      `changes[0].from must be .pi/pi-dent/terms.yaml exactly when path is`,
+      "changes[0].from must be the same terms file path as path",
     ],
     [
       [{ path: "docs/a.md", from: "docs/b.md", before: null }],
@@ -157,11 +157,11 @@ test("5.4 validity: the examination order is field, then from, then the item", (
   // The path fails before from is looked at, and from fails before the item-level checks.
   assert.equal(
     validateChanges([{ path: "x.txt", from: "y.txt", before: null }]),
-    "changes[0].path must be .pi/pi-dent/terms.yaml or a workspace path ending with .md",
+    "changes[0].path must be a terms file path or a workspace path ending with .md",
   );
   assert.equal(
     validateChanges([{ path: "docs/a.md", from: "y.txt", before: null }]),
-    "changes[0].from must be .pi/pi-dent/terms.yaml or a workspace path ending with .md",
+    "changes[0].from must be a terms file path or a workspace path ending with .md",
   );
   // Condition 3 (from without a before) comes before condition 4 (a lone surrogate).
   assert.equal(

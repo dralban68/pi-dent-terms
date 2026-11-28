@@ -167,6 +167,9 @@ test("1.1 schema: object, additionalProperties false, action required, fields as
   const properties = schema.properties as Record<string, Record<string, unknown>>;
   assert.deepEqual(Object.keys(properties), [
     "action",
+    "thesaurus",
+    "include",
+    "exclude",
     "query",
     "uses",
     "id",
@@ -203,6 +206,9 @@ test("1.1 schema: object, additionalProperties false, action required, fields as
     { const: "import", type: "string" },
   ]);
   for (const field of [
+    "thesaurus",
+    "include",
+    "exclude",
     "query",
     "uses",
     "id",
@@ -235,10 +241,16 @@ test("1.1 schema: each property carries its specified description, verbatim from
   const expected: Record<string, string> = {
     action:
       "find: look entries up. check: report findings. add, update, rename, merge, split, deprecate, reown, import: change the terms file.",
+    thesaurus:
+      'Optional thesaurus name ("default" or slug); when omitted, find/check cover all thesauri and mutations infer from owner, path, or id.',
+    include:
+      "For add, update, or import: workspace-relative glob patterns selecting documents in this thesaurus's scope.",
+    exclude:
+      "For add, update, or import: workspace-relative glob patterns excluded from this thesaurus's scope.",
     query:
       "For find: text to look for in ids, labels, reject phrases, forms, and meanings, ignoring case; optional when a filter (status, key, group, owner) is given.",
     uses: "For find: when true, list each match's prose occurrences and code-span uses with line, column, and enclosing heading.",
-    id: 'The entry\'s id, a lowercase slug such as "rendered-view"; for add, the new id.',
+    id: 'The entry\'s id, a lowercase slug such as "rendered-view"; for add, the new id; optional on update when include or exclude is set.',
     label: "For add and rename: the one preferred term, in base form, lowercase unless a name.",
     meaning: "For add (required) or update (optional): one sentence saying what the concept is.",
     owner:
@@ -1246,18 +1258,18 @@ test("1.2 changes validate before workspace access, paths trimmed and before as 
     ],
     [
       { action: "check", changes: [{ path: "x", before: null }] },
-      "changes[0].path must be .pi/pi-dent/terms.yaml or a workspace path ending with .md",
+      "changes[0].path must be a terms file path or a workspace path ending with .md",
     ],
     [
       { action: "check", changes: [{ path: "a.md", from: "bad", before: null }] },
-      "changes[0].from must be .pi/pi-dent/terms.yaml or a workspace path ending with .md",
+      "changes[0].from must be a terms file path or a workspace path ending with .md",
     ],
     [
       {
         action: "check",
         changes: [{ path: "a.md", from: ".pi/pi-dent/terms.yaml", before: null }],
       },
-      "changes[0].from must be .pi/pi-dent/terms.yaml exactly when path is",
+      "changes[0].from must be the same terms file path as path",
     ],
     [
       { action: "check", changes: [{ path: "a.md", from: "b.md", before: null }] },
@@ -1760,4 +1772,147 @@ test("3.2 check: advisory candidates exclude punctuation, single-doc repeats, an
   if (!withPaths.isError && withPaths.details.action === "check") {
     assert.equal(withPaths.details.candidates, undefined);
   }
+});
+
+// specs/terms.md#location-and-syntax, specs/terms.md#root, specs/terms.md#file-checks, and specs/terms-tool.md#actions
+test("multi-thesaurus: discovery, scoping, T007 overlaps, find/check, and inference", async () => {
+  const files = new Map<string, Uint8Array>();
+  const written: { path: string; text: string }[] = [];
+  const enc = new TextEncoder();
+  const docs: Record<string, string> = {
+    "docs/view.md": "rendered view\n",
+    "docs/api/endpoint.md": "api endpoint and html preview\n",
+    "docs/api/legacy.md": "old endpoint\n",
+  };
+  files.set("default", enc.encode(`terms:\n${RENDERED}`));
+  files.set(
+    "api",
+    enc.encode(
+      [
+        "settings:",
+        "  include:",
+        "    - docs/api/**",
+        "  exclude:",
+        "    - docs/api/legacy.md",
+        "terms:",
+        "  - id: endpoint",
+        "    label: api endpoint",
+        "    meaning: An API endpoint.",
+        "    owner: docs/api/endpoint.md",
+        "    group: API",
+        "    key: confusable",
+        "    status: active",
+        "    reject:",
+        "      - old endpoint",
+        "    history:",
+        "      - { date: 2026-01-02, op: add }",
+      ].join("\n") + "\n",
+    ),
+  );
+  const io: WorkspaceAccess = {
+    ...fakeWorkspace({ documents: docs }).io,
+    async listTerms() {
+      return files;
+    },
+    async writeTermsAt(_root, path, text) {
+      written.push({ path, text });
+    },
+  };
+
+  // Validation of thesaurus and include/exclude
+  assert.deepEqual(
+    await runTerms({ action: "find", query: "x", thesaurus: "BAD!" }, depsOver(io)),
+    {
+      isError: true,
+      text: 'thesaurus must be "default" or match ^[a-z0-9]+(-[a-z0-9]+)*$',
+    },
+  );
+  assert.deepEqual(
+    await runTerms({ action: "update", thesaurus: "api", include: ["/abs/**"] }, depsOver(io)),
+    { isError: true, text: "include[0] must be a valid glob pattern" },
+  );
+
+  // Full check: default governs docs/guide.md + docs/api/legacy.md (since api excluded legacy.md),
+  // api governs docs/api/endpoint.md (so html preview in docs/api/endpoint.md is NOT P001 of default!)
+  const fullCheck = await runTerms({ action: "check" }, depsOver(io));
+  assert.equal(fullCheck.isError, false);
+  if (!fullCheck.isError && fullCheck.details.action === "check") {
+    assert.deepEqual(fullCheck.details.findings, []);
+  }
+
+  // Targeted check with paths routes each path to its governing thesaurus
+  const targeted = await runTerms(
+    { action: "check", paths: ["docs/api/endpoint.md", "docs/view.md"] },
+    depsOver(io),
+  );
+  assert.equal(targeted.isError, false);
+  if (!targeted.isError && targeted.details.action === "check") {
+    assert.deepEqual(targeted.details.findings, []);
+  }
+
+  // Find without thesaurus searches all thesauri and tags named entries
+  const foundAll = await runTerms({ action: "find", query: "endpoint" }, depsOver(io));
+  assert.equal(foundAll.isError, false);
+  assert.ok(
+    foundAll.text.includes(
+      'endpoint "api endpoint" · active · confusable · API · owner docs/api/endpoint.md · thesaurus api',
+    ),
+  );
+
+  // Add infers target thesaurus from owner's scope
+  const added = await runTerms(
+    {
+      action: "add",
+      id: "rate-limit",
+      label: "rate limit",
+      meaning: "Maximum request rate.",
+      owner: "docs/api/endpoint.md",
+      group: "API",
+      key: "confusable",
+    },
+    depsOver(io),
+  );
+  assert.equal(added.isError, false);
+  assert.ok(added.text.includes("· .pi/pi-dent/terms.api.yaml written"));
+  assert.equal(written.at(-1)?.path, ".pi/pi-dent/terms.api.yaml");
+
+  // id-based mutation infers target thesaurus
+  const renamed = await runTerms(
+    { action: "rename", id: "endpoint", label: "http endpoint" },
+    depsOver(io),
+  );
+  assert.equal(renamed.isError, false);
+  assert.ok(renamed.text.includes("· .pi/pi-dent/terms.api.yaml written"));
+
+  // Overlapping scopes produce T007 on both thesauri and reject inferred add
+  files.set(
+    "default",
+    enc.encode(["settings:", "  include:", "    - docs/**", `terms:\n${RENDERED}`].join("\n")),
+  );
+  const overlapCheck = await runTerms({ action: "check" }, depsOver(io));
+  assert.equal(overlapCheck.isError, false);
+  if (!overlapCheck.isError && overlapCheck.details.action === "check") {
+    const t007 = overlapCheck.details.findings.filter((f) => f.code === "T007");
+    assert.equal(t007.length, 2);
+    assert.equal(t007[0]?.path, ".pi/pi-dent/terms.api.yaml");
+    assert.equal(t007[0]?.message, "scope overlaps default on docs/api/endpoint.md");
+    assert.equal(t007[1]?.path, ".pi/pi-dent/terms.yaml");
+    assert.equal(t007[1]?.message, "scope overlaps api on docs/api/endpoint.md");
+  }
+  const ambiguousAdd = await runTerms(
+    {
+      action: "add",
+      id: "rate-limit",
+      label: "rate limit",
+      meaning: "Maximum request rate.",
+      owner: "docs/api/endpoint.md",
+      group: "API",
+      key: "confusable",
+    },
+    depsOver(io),
+  );
+  assert.deepEqual(ambiguousAdd, {
+    isError: true,
+    text: "owner docs/api/endpoint.md matches multiple thesauri (default, api); pass thesaurus",
+  });
 });

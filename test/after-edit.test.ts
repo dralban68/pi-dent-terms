@@ -329,3 +329,42 @@ test("4.3 unchanged: a failure to run Git or to read the terms file", async () =
   const unreadable = handler(workspace({ terms: TERMS_ON, readFails: true }), undefined);
   assert.equal(await unreadable(written("@docs/other.md"), ROOT), undefined);
 });
+
+test("4.3 multi-thesaurus: after-edit check runs only the governing thesaurus", async () => {
+  const enc = new TextEncoder();
+  const baseIo = workspace({
+    documents: {
+      "docs/api/a.md": "Use html preview here.\n",
+      "docs/other.md": "Use html preview here.\n",
+    },
+  });
+  const io: WorkspaceAccess = {
+    ...baseIo,
+    async listTerms() {
+      return new Map([
+        ["default", enc.encode(TERMS_ON)],
+        [
+          "api",
+          enc.encode(
+            [
+              "settings:",
+              "  checkAfterEdit: true",
+              "  include:",
+              "    - docs/api/**",
+              "terms: []",
+            ].join("\n") + "\n",
+          ),
+        ],
+      ]);
+    },
+  };
+  const check = handler(io, undefined);
+  // docs/api/a.md is governed by api (which has no reject phrases), not default
+  assert.equal(await check(written("docs/api/a.md"), ROOT), undefined);
+  // docs/other.md is governed by default
+  const res = await check(written("docs/other.md"), ROOT);
+  assert.deepEqual(res?.content, [
+    block("Edited the file."),
+    block(`Terms check of docs/other.md: 1 findings\ndocs/other.md:1:5 P001 ${P001}`),
+  ]);
+});
