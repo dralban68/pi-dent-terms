@@ -167,7 +167,7 @@ terms:
     meaning: "An entry whose status is deprecated, kept for its id, whose label and forms give deprecated occurrences"
     owner: specs/terms.md
     group: Entries
-    key: local
+    key: shared
     status: active
     distinguish:
       - active-entry
@@ -175,6 +175,8 @@ terms:
       - date: 2026-11-26
         op: add
       - date: 2026-11-26
+        op: update
+      - date: 2026-11-28
         op: update
   - id: diagnostic
     label: diagnostic
@@ -584,13 +586,15 @@ terms:
     meaning: "The characters of one prose block, each with the position of its source text, and its barriers"
     owner: specs/terms.md
     group: Prose and checks
-    key: local
+    key: shared
     status: active
     distinguish:
       - prose
     history:
       - date: 2026-11-26
         op: add
+      - date: 2026-11-28
+        op: update
   - id: refusal
     label: refusal
     meaning: The text an operation gives instead of a new terms file when one of its rules forbids the change
