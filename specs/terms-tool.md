@@ -11,6 +11,11 @@ The package name is `pi-dent-terms`. The `pi` key of its `package.json` holds th
 whose `extensions` array MUST be exactly `["./index.ts"]`; that module's default export is the
 extension factory.
 
+The host installs the package with `devDependencies` omitted and supplies the peer packages through
+its own module resolution. Every bare module specifier the entry imports, directly or transitively,
+MUST name a package in `dependencies` or `peerDependencies`, and the entry MUST load with only the
+`dependencies` installed.
+
 The extension MUST register the tool through the host `registerTool` API when it loads, in every
 run mode:
 
