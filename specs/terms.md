@@ -195,7 +195,11 @@ inline content contributes, in order:
 
 The space of a line break has no position: no occurrence starts or ends with a space, so no
 output reports one. A link destination, a link title, and a link label contribute nothing.
-Prose is the characters of the prose runs of the documents.
+Prose is the characters of the prose runs of the documents. Each heading in a document has a
+start line and a normalised plain text (the characters its inline content contributes, code span
+content and image descriptions included, normalised per [phrases](#phrases)). The enclosing
+heading of a line in a document is the last heading in the document whose start line is less than
+or equal to that line, or absent when no heading precedes it.
 
 ### 3.3 Suppression comments {#suppression-comments}
 
@@ -290,9 +294,17 @@ matches do not count: a code span `Terms` uses the label `Terms`, but a code spa
 does not use the label `Terms`. Suppression comments do not change uses.
 
 Code-span uses count only for T005 and T006 (including the `local` rules) in [file
-checks](#file-checks). A code span remains a barrier under [prose runs](#prose-runs): it gives no
-occurrence, so no prose finding and no edit list item. For T006 an available external owner text is
-parsed and tested for use by these same rules without becoming a document.
+checks](#file-checks). A code span has the line and column of its opening delimiter. It remains
+a barrier under [prose runs](#prose-runs): it gives no occurrence, so no prose finding and no
+edit list item. For T006 an available external owner text is parsed and tested for use by these
+same rules without becoming a document.
+
+An unregistered code span of a workspace is a code span in a document whose normalised content
+holds at least one word character ([phrases](#phrases)) and equals no variant's text
+([phrases](#phrases)) of any entry left in under [entries](#entries). A repeated unregistered
+code span is one that appears in two or more distinct documents of the workspace; each holds its
+normalised text and those documents' paths in ascending order. Repeated unregistered code spans
+are ordered by descending document count, then ascending text in UTF-16 code units.
 
 ## 5. Checks {#checks}
 
@@ -305,9 +317,11 @@ then column, then code, then message, each ascending by UTF-16 code units or num
 finding has the same weight: there is no severity level.
 
 The file checks are those that [file checks](#file-checks) lists; the prose checks of a document
-are those that [prose checks](#prose-checks) lists, for that document. The check of a workspace gives the findings of
-the file checks and of the prose checks of every document, ordered, with every finding a valid
-suppression comment suppresses left out.
+are those that [prose checks](#prose-checks) lists, for that document. The check of a workspace
+gives the findings of the file checks and of the prose checks of every document, ordered, with
+every finding a valid suppression comment suppresses left out. The prose check of a list of
+documents gives the findings of the prose checks of each listed document, ordered, with every
+finding a valid suppression comment suppresses left out.
 
 ### 5.2 File checks {#file-checks}
 
