@@ -34,3 +34,5 @@ pi -ne -e ./      # run pi with only this extension loaded
   tool, the configuration key `terms`, and the diagnostic prefix `pi-dent-terms:`; pi-dent owns
   `pi-dent.conf`, `~/.pi/pi-dent/`, and `PI_DENT_*`.
 - Published to npm, so package.json is not private: the one accepted dev audit finding.
+- On a new release, notify sibling repositories that depend on this package (such as
+  `pi-dent-agent`) via `Fleet` so they can bump their dependency.
