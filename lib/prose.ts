@@ -106,12 +106,17 @@ export interface ProseDocument {
  * none precedes it (specs/terms.md#prose-runs).
  */
 export function enclosingHeading(headings: readonly ProseHeading[], line: number): string | null {
+  let lo = 0;
+  let hi = headings.length - 1;
   let found: string | null = null;
-  for (const heading of headings) {
-    if (heading.line <= line) {
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const heading = headings[mid];
+    if (heading !== undefined && heading.line <= line) {
       found = heading.text;
+      lo = mid + 1;
     } else {
-      break;
+      hi = mid - 1;
     }
   }
   return found;

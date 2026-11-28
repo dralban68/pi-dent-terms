@@ -204,6 +204,7 @@ test("1.1 schema: object, additionalProperties false, action required, fields as
   ]);
   for (const field of [
     "query",
+    "uses",
     "id",
     "meaning",
     "path",
@@ -211,6 +212,7 @@ test("1.1 schema: object, additionalProperties false, action required, fields as
     "addReject",
     "into",
     "replacedBy",
+    "paths",
   ]) {
     const admitted = properties[field]?.anyOf;
     assert.ok(Array.isArray(admitted), `${field} is a union`);
@@ -235,6 +237,7 @@ test("1.1 schema: each property carries its specified description, verbatim from
       "find: look entries up. check: report findings. add, update, rename, merge, split, deprecate, reown, import: change the terms file.",
     query:
       "For find: text to look for in ids, labels, reject phrases, forms, and meanings, ignoring case; optional when a filter (status, key, group, owner) is given.",
+    uses: "For find: when true, list each match's prose occurrences and code-span uses with line, column, and enclosing heading.",
     id: 'The entry\'s id, a lowercase slug such as "rendered-view"; for add, the new id.',
     label: "For add and rename: the one preferred term, in base form, lowercase unless a name.",
     meaning: "For add (required) or update (optional): one sentence saying what the concept is.",
@@ -262,6 +265,8 @@ test("1.1 schema: each property carries its specified description, verbatim from
     path: "For import: the workspace-relative path of the Markdown thesaurus.",
     changes:
       "For check: the changed files, each { path, before, from }: before is the text before the change, null for a new file; from is the old path of a moved file.",
+    paths:
+      "For check: workspace paths of Markdown documents to prose-check alone; mutually exclusive with changes.",
   };
   for (const [field, description] of Object.entries(expected)) {
     assert.equal(properties[field]?.description, description, field);
@@ -1586,4 +1591,173 @@ test("3.2 check: repeated unregistered code spans reported as advisory candidate
       '  "baz" (2 documents: docs/other.md, docs/third.md)',
     ].join("\n"),
   );
+});
+
+// specs/terms-tool.md#validation and specs/terms-tool.md#find
+test("1.2 validation and 3.1 find uses: edge cases", async () => {
+  const { io } = fakeWorkspace({
+    terms: BASE,
+    documents: {
+      "docs/view.md": "# H1\n\n`rendered views` and rendered view.\n\n# H2\n\nrendered view\n",
+      "docs/other.md": "`html preview` and `rendered view`.\n",
+    },
+  });
+
+  // Invalid fields on wrong actions and find without query/filter
+  assert.deepEqual(await runTerms({ action: "check", uses: true }, depsOver(io)), {
+    isError: true,
+    text: "uses is not valid for action check",
+  });
+  assert.deepEqual(await runTerms({ action: "find", query: "x", paths: ["a.md"] }, depsOver(io)), {
+    isError: true,
+    text: "paths is not valid for action find",
+  });
+  assert.deepEqual(await runTerms({ action: "find", uses: true }, depsOver(io)), {
+    isError: true,
+    text: "action find requires query or a filter",
+  });
+
+  // Zero matching entries with uses: true
+  const noMatch = await runTerms({ action: "find", query: "nope", uses: true }, depsOver(io));
+  assert.deepEqual(noMatch, {
+    isError: false,
+    text: 'No entry matches "nope"',
+    details: { action: "find", ids: [], uses: [] },
+  });
+
+  // Derived plural in code span does not count as a use
+  const found = await runTerms({ action: "find", query: "rendered", uses: true }, depsOver(io));
+  assert.equal(found.isError, false);
+  if (!found.isError && found.details.action === "find") {
+    assert.deepEqual(found.details.uses, [
+      {
+        id: "rendered-view",
+        path: "docs/other.md",
+        line: 1,
+        column: 20,
+        kind: "code",
+        text: "rendered view",
+        heading: null,
+      },
+      {
+        id: "rendered-view",
+        path: "docs/view.md",
+        line: 3,
+        column: 22,
+        kind: "prose",
+        text: "rendered view",
+        heading: "H1",
+      },
+      {
+        id: "rendered-view",
+        path: "docs/view.md",
+        line: 7,
+        column: 1,
+        kind: "prose",
+        text: "rendered view",
+        heading: "H2",
+      },
+    ]);
+  }
+});
+
+// specs/terms-tool.md#validation, specs/terms-tool.md#workspace-access, and specs/terms-tool.md#check
+test("3.2 check: paths edge cases, T001 warning, external owner skip, and git failure precedence", async () => {
+  const brokenTerms = `${BASE}\n  - id: bad\n`;
+  const fake = fakeWorkspace({
+    terms: brokenTerms,
+    documents: {
+      "docs/a.md": "Use html preview.\n",
+      "docs/b.md": "Use html preview.\n",
+    },
+    externalOwners: { "../ext.md": "ext" },
+  });
+
+  // Validation: empty item, NUL byte, trimmed duplicate, mutual exclusion before invalid changes
+  assert.deepEqual(await runTerms({ action: "check", paths: [""] }, depsOver(fake.io)), {
+    isError: true,
+    text: "paths must hold non-empty strings",
+  });
+  assert.deepEqual(await runTerms({ action: "check", paths: ["a\u0000b.md"] }, depsOver(fake.io)), {
+    isError: true,
+    text: "paths[0] must be a workspace path ending with .md",
+  });
+  assert.deepEqual(
+    await runTerms({ action: "check", paths: [" docs/a.md ", "docs/a.md"] }, depsOver(fake.io)),
+    { isError: true, text: 'paths[1] repeats "docs/a.md"' },
+  );
+  assert.deepEqual(
+    await runTerms(
+      {
+        action: "check",
+        paths: ["docs/a.md"],
+        changes: [{ path: "bad", before: null }],
+      },
+      depsOver(fake.io),
+    ),
+    { isError: true, text: "check takes paths or changes, not both" },
+  );
+
+  // External owner is not read when paths is set, and T001 warning is appended
+  const noExtIo: WorkspaceAccess = {
+    ...fake.io,
+    async externalOwner() {
+      throw new Error("externalOwner should not be read");
+    },
+  };
+  const targeted = await runTerms(
+    { action: "check", paths: ["docs/b.md", "docs/a.md"] },
+    depsOver(noExtIo),
+  );
+  assert.equal(targeted.isError, false);
+  assert.equal(
+    targeted.text,
+    [
+      "2 findings · 2 documents · 2 entries",
+      `docs/a.md:1:5 P001 ${P001_TEXT}`,
+      `docs/b.md:1:5 P001 ${P001_TEXT}`,
+      ".pi/pi-dent/terms.yaml has 8 T001 findings; run check",
+    ].join("\n"),
+  );
+
+  // Git failure beats missing terms file on targeted check and find uses: true
+  const gitFailsNoTerms: WorkspaceAccess = {
+    ...fakeWorkspace({ gitFails: true }).io,
+    async readTerms() {
+      return undefined;
+    },
+  };
+  assert.deepEqual(
+    await runTerms({ action: "check", paths: ["docs/a.md"] }, depsOver(gitFailsNoTerms)),
+    { isError: true, text: "git failed: boom" },
+  );
+  assert.deepEqual(
+    await runTerms({ action: "find", query: "x", uses: true }, depsOver(gitFailsNoTerms)),
+    { isError: true, text: "git failed: boom" },
+  );
+});
+
+// specs/terms.md#uses and specs/terms-tool.md#check
+test("3.2 check: advisory candidates exclude punctuation, single-doc repeats, and variants; tie-break by UTF-16", async () => {
+  const { io } = fakeWorkspace({
+    terms: BASE,
+    documents: {
+      "docs/a.md": "Use `---` and `single` `single` `single` and `html preview` and `zebra`.\n",
+      "docs/b.md": "Use `---` and `html preview` and `alpha` and `zebra`.\n",
+      "docs/c.md": "Use `alpha`.\n",
+    },
+  });
+  const result = await runTerms({ action: "check" }, depsOver(io));
+  assert.equal(result.isError, false);
+  if (!result.isError && result.details.action === "check") {
+    assert.deepEqual(result.details.candidates, [
+      { text: "alpha", paths: ["docs/b.md", "docs/c.md"] },
+      { text: "zebra", paths: ["docs/a.md", "docs/b.md"] },
+    ]);
+  }
+  const withPaths = await runTerms({ action: "check", paths: ["docs/a.md"] }, depsOver(io));
+  assert.equal(withPaths.isError, false);
+  if (!withPaths.isError && withPaths.details.action === "check") {
+    assert.equal(withPaths.details.candidates, undefined);
+  }
 });

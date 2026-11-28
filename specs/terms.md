@@ -293,11 +293,11 @@ from prose runs, but not in front matter, HTML blocks, code blocks, or image des
 matches do not count: a code span `Terms` uses the label `Terms`, but a code span `run Terms now`
 does not use the label `Terms`. Suppression comments do not change uses.
 
-Code-span uses count only for T005 and T006 (including the `local` rules) in [file
-checks](#file-checks). A code span has the line and column of its opening delimiter. It remains
-a barrier under [prose runs](#prose-runs): it gives no occurrence, so no prose finding and no
-edit list item. For T006 an available external owner text is parsed and tested for use by these
-same rules without becoming a document.
+Within checks, code-span uses count only for T005 and T006 (including the `local` rules) in
+[file checks](#file-checks). A code span has the line and column of its opening delimiter. It
+remains a barrier under [prose runs](#prose-runs): it gives no occurrence, so no prose finding
+and no edit list item. For T006 an available external owner text is parsed and tested for use by
+these same rules without becoming a document.
 
 An unregistered code span of a workspace is a code span in a document whose normalised content
 holds at least one word character ([phrases](#phrases)) and equals no variant's text

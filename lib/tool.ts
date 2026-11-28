@@ -419,12 +419,12 @@ export function validate(args: Args): string | undefined {
   if (action === "update" && args.status === "deprecated") {
     return "update takes status active only; use deprecate";
   }
+  if (action === "check" && args.paths !== undefined && args.changes !== undefined) {
+    return "check takes paths or changes, not both";
+  }
   if (args.changes !== undefined) {
     const problem = validateChanges(args.changes);
     if (problem !== undefined) return problem;
-  }
-  if (action === "check" && args.paths !== undefined && args.changes !== undefined) {
-    return "check takes paths or changes, not both";
   }
   if (args.paths !== undefined) {
     if (args.paths.length === 0) return "paths must hold at least one path";
@@ -553,28 +553,36 @@ export async function runTerms(
 async function perform(args: Args, dependencies: TermsDependencies): Promise<TermsOutcome> {
   const { cwd, io, signal } = dependencies;
   const root = await io.root(cwd, signal);
-  const bytes = await io.readTerms(root);
-
   if (args.action === "find") {
-    if (bytes === undefined) return failure(NO_TERMS_FILE);
     const docs = args.uses === true ? await io.documents(root, signal) : undefined;
+    const bytes = await io.readTerms(root);
+    if (bytes === undefined) return failure(NO_TERMS_FILE);
     return find(args, parseTermsFile(bytes), docs);
   }
   if (args.action === "check") {
-    if (bytes === undefined) return failure(NO_TERMS_FILE);
     if (args.paths !== undefined) {
       const targeted = new Map<string, string>();
+      let missingPath: string | undefined;
       for (const path of args.paths) {
         const text = await io.document(root, path, signal);
-        if (text === undefined) return failure(`${path} is not a document`);
-        targeted.set(path, text);
+        if (text === undefined) {
+          missingPath ??= path;
+        } else {
+          targeted.set(path, text);
+        }
       }
+      const bytes = await io.readTerms(root);
+      if (bytes === undefined) return failure(NO_TERMS_FILE);
+      if (missingPath !== undefined) return failure(`${missingPath} is not a document`);
       return checkPaths(bytes, targeted);
     }
     const documents = await io.documents(root, signal);
+    const bytes = await io.readTerms(root);
+    if (bytes === undefined) return failure(NO_TERMS_FILE);
     return check(bytes, documents, await gatherExternalOwners(bytes, root, io), args.changes);
   }
   const documents = await io.documents(root, signal);
+  const bytes = await io.readTerms(root);
   return operate(args, args.action, root, bytes, documents, dependencies);
 }
 
@@ -603,9 +611,14 @@ function find(args: Args, terms: TermsFile, documents?: ReadonlyMap<string, stri
   } else {
     lines.push(`${ordered.length} entries match ${search}:`);
     for (const entry of ordered) {
-      lines.push(
-        ...entryLines(entry, terms, byId, includeUses ? (usesById.get(entry.id) ?? []) : undefined),
-      );
+      for (const line of entryLines(
+        entry,
+        terms,
+        byId,
+        includeUses ? (usesById.get(entry.id) ?? []) : undefined,
+      )) {
+        lines.push(line);
+      }
     }
   }
   if (terms.t001.length > 0) {

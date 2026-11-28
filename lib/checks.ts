@@ -270,7 +270,9 @@ export function checkWorkspace(
   const ws = analyseWorkspace(parseTermsFile(termsBytes), documents, externalOwners);
   const findings: CheckFinding[] = [...fileFindings(ws)];
   for (const doc of ws.documents.values()) {
-    findings.push(...proseFindings(ws, doc));
+    for (const finding of proseFindings(ws, doc)) {
+      findings.push(finding);
+    }
   }
   return {
     findings: findings.toSorted(compareFindings),
@@ -290,7 +292,9 @@ export function checkDocuments(
   const ws = analyseWorkspace(parseTermsFile(termsBytes), documents);
   const findings: ProseFinding[] = [];
   for (const doc of ws.documents.values()) {
-    findings.push(...proseFindings(ws, doc));
+    for (const finding of proseFindings(ws, doc)) {
+      findings.push(finding);
+    }
   }
   return {
     findings: findings.toSorted(compareFindings),

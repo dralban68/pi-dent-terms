@@ -88,14 +88,14 @@ in this order, before any file is read:
 | 5   | `merge`: `into` does not hold exactly one item                                                           | `merge takes exactly one id in into`             |
 | 6   | `find`: none of `query`, `status`, `key`, `group`, and `owner` is present                                | `action find requires query or a filter`         |
 | 7   | `update`: `status` is `deprecated`                                                                       | `update takes status active only; use deprecate` |
-| 8   | `changes`: the change set is not valid ([terms.md, change checks](terms.md#change-checks))               | see below                                        |
-| 9   | `check`: both `paths` and `changes` are present                                                          | `check takes paths or changes, not both`         |
+| 8   | `check`: both `paths` and `changes` are present                                                          | `check takes paths or changes, not both`         |
+| 9   | `changes`: the change set is not valid ([terms.md, change checks](terms.md#change-checks))               | see below                                        |
 | 10  | `paths`: `paths` is empty, holds a non-`.md` or non-workspace path, or repeats a path                    | see below                                        |
 
 Trimming removes leading and trailing white space ([terms.md, phrases](terms.md#phrases)). Every
 string, and every item of a list, is used trimmed, except `before`, which is used as given.
 
-For check 8, the items of `changes` are examined in order; for each item, its `path`, then its
+For check 9, the items of `changes` are examined in order; for each item, its `path`, then its
 `from` when set, then the item as a whole, each against the conditions of [terms.md, change
 checks](terms.md#change-checks), in their order. The first failure gives its text, `<i>` being the
 item's position from 0:
@@ -114,9 +114,9 @@ as a whole,
 condition 6 naming `from` when it is set, else `path`, `<p>` being the base path.
 
 For check 10, if `paths` is empty the error is `paths must hold at least one path`. Otherwise the
-items of `paths` are examined in order: if `paths[<i>]` is not a workspace path ending with `.md`,
-the error is `paths[<i>] must be a workspace path ending with .md`; if `paths[<i>]` equals an
-earlier item `<p>`, the error is `paths[<i>] repeats "<p>"`.
+items of `paths` are examined in order: if `paths[<i>]` is not a workspace path ending with `.md`
+(including any path holding U+0000), the error is `paths[<i>] must be a workspace path ending with
+.md`; if `paths[<i>]` equals an earlier item `<p>`, the error is `paths[<i>] repeats "<p>"`.
 
 ### 1.3 Model-facing texts {#model-facing-texts}
 
@@ -184,8 +184,8 @@ output, else the system's error message; `<code>` is the error code the file sys
 failure status is the first row; a Git that cannot be started is the second. A terms file whose
 path gives `ENOENT` or `ENOTDIR` is absent.
 
-For `check`, the extension MUST separately supply the external owner texts of [terms.md,
-documents](terms.md#documents), for every active entry not left out under [terms.md,
+For `check` without `paths`, the extension MUST separately supply the external owner texts of
+[terms.md, documents](terms.md#documents), for every active entry not left out under [terms.md,
 entries](terms.md#entries). Paths are resolved against the workspace root. File type is tested on
 the final path component without following a symbolic link there; symbolic links in parent
 directories are followed. The extension MUST skip missing, unreadable, non-regular, non-UTF-8, or
@@ -209,9 +209,8 @@ Git process; the call is then rejected as a Git failure (`git failed: <message>`
 
 A result's content is one text block holding its result text. In a result text, `"<x>"` is the
 value as ECMAScript `JSON.stringify` writes it ([ECMA-262]), lines are joined by one line feed,
-and the words `entries`, `findings`, `documents`, `occurrences`, `candidates`, and `changes` stay
-plural
-whatever the number. `isError` is unset on every result of this section.
+and the words `entries`, `findings`, `documents`, `occurrences`, `candidates`, `spans`, and `changes`
+stay plural whatever the number. `isError` is unset on every result of this section.
 
 ### 3.1 `find` {#find}
 

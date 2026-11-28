@@ -54,7 +54,7 @@ const LINE_ENDING = /\r\n|\r|\n/;
 
 /** True when `path` is a workspace path (specs/terms.md#workspace-root). */
 export function isWorkspacePath(path: string): boolean {
-  if (path === "") {
+  if (path === "" || path.includes("\u0000")) {
     return false;
   }
   return path.split("/").every((segment) => segment !== "" && segment !== "." && segment !== "..");
