@@ -333,11 +333,11 @@ export function checkMultiWorkspace(
   const overlaps = scopeOverlaps(scopes);
   const findings: CheckFinding[] = [];
   let termsCount = 0;
-  const workspaces: { name: string; ws: Workspace }[] = [];
+  const checkedWorkspaces: { name: string; ws: Workspace }[] = [];
   for (const t of parsed) {
     const ws = analyseWorkspace(t.terms, documents, externalOwners, scopes.get(t.name));
-    workspaces.push({ name: t.name, ws });
     if (onlyNames !== undefined && !onlyNames.has(t.name)) continue;
+    checkedWorkspaces.push({ name: t.name, ws });
     termsCount += t.terms.termsCount;
     for (const f of fileFindings(ws)) findings.push(f);
     for (const f of t007Findings(t.terms, overlaps.get(t.name) ?? [])) findings.push(f);
@@ -345,7 +345,7 @@ export function checkMultiWorkspace(
       for (const f of proseFindings(ws, doc)) findings.push(f);
     }
   }
-  const candidates = repeatedUnregisteredCodeSpansMulti(workspaces, documents);
+  const candidates = repeatedUnregisteredCodeSpansMulti(checkedWorkspaces);
   return {
     findings: findings.toSorted(compareFindings),
     documentCount: documents.size,
@@ -373,30 +373,25 @@ function t007Findings(terms: TermsFile, overlaps: readonly ScopeOverlap[]): File
 
 function repeatedUnregisteredCodeSpansMulti(
   workspaces: readonly { readonly name: string; readonly ws: Workspace }[],
-  documents: ReadonlyMap<string, string>,
 ): RepeatedCodeSpan[] {
   const registeredByWs = workspaces.map(
     ({ ws }) => new Set(ws.variants.map((variant) => variant.text)),
   );
+  const byDoc = new Map<string, { spans: readonly { text: string }[]; registered: Set<string> }>();
+  for (const [i, { ws }] of workspaces.entries()) {
+    const variants = registeredByWs[i];
+    if (variants === undefined) continue;
+    for (const [path, doc] of ws.documents) {
+      let entry = byDoc.get(path);
+      if (entry === undefined) {
+        entry = { spans: doc.prose.codeSpans, registered: new Set() };
+        byDoc.set(path, entry);
+      }
+      for (const v of variants) entry.registered.add(v);
+    }
+  }
   const bySpan = new Map<string, Set<string>>();
-  for (const [path, text] of documents) {
-    let spans = workspaces[0]?.ws.documents.get(path)?.prose.codeSpans;
-    if (spans === undefined) {
-      for (const { ws } of workspaces) {
-        const doc = ws.documents.get(path);
-        if (doc !== undefined) {
-          spans = doc.prose.codeSpans;
-          break;
-        }
-      }
-      spans ??= parseProse(text).codeSpans;
-    }
-    const registered = new Set<string>();
-    for (const [i, { ws }] of workspaces.entries()) {
-      if (ws.documents.has(path)) {
-        for (const v of registeredByWs[i] ?? []) registered.add(v);
-      }
-    }
+  for (const [path, { spans, registered }] of byDoc) {
     for (const span of spans) {
       const t = normalise(span.text);
       if (t === "" || !HAS_WORD_CHAR.test(t) || registered.has(t)) continue;

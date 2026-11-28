@@ -449,8 +449,14 @@ export function validate(args: Args): string | undefined {
   if (
     action === "update" &&
     args.id === undefined &&
-    args.include === undefined &&
-    args.exclude === undefined
+    ((args.include === undefined && args.exclude === undefined) ||
+      args.status !== undefined ||
+      args.key !== undefined ||
+      args.meaning !== undefined ||
+      args.addReject !== undefined ||
+      args.removeReject !== undefined ||
+      args.addDistinguish !== undefined ||
+      args.removeDistinguish !== undefined)
   ) {
     return "action update requires id";
   }
@@ -634,7 +640,7 @@ async function perform(args: Args, dependencies: TermsDependencies): Promise<Ter
     const discovered = await discoverTerms(io, root);
     const selected = selectThesauri(discovered, args.thesaurus);
     if ("error" in selected) return failure(selected.error);
-    return findMulti(args, selected.list, docs);
+    return findMulti(args, discovered, selected.list, docs);
   }
   if (args.action === "check") {
     if (args.paths !== undefined) {
@@ -696,6 +702,7 @@ interface MatchedEntry {
 
 function findMulti(
   args: Args,
+  allDiscovered: readonly DiscoveredTerms[],
   selected: readonly DiscoveredTerms[],
   documents?: ReadonlyMap<string, string>,
 ): TermsOutcome {
@@ -725,10 +732,11 @@ function findMulti(
   const includeUses = args.uses === true && documents !== undefined;
   const usesByKey = new Map<string, EntryUse[]>();
   if (includeUses && ordered.length > 0 && documents !== undefined) {
-    const scopes = computeScopes(
-      parsed.map((t) => ({ name: t.name, settings: t.terms.settings })),
-      documents.keys(),
-    );
+    const allParsed = allDiscovered.map((d) => ({
+      name: d.name,
+      settings: parseTermsFile(d.bytes, d.path).settings,
+    }));
+    const scopes = computeScopes(allParsed, documents.keys());
     for (const t of parsed) {
       const ids = new Set(ordered.filter((m) => m.thesaurus === t.name).map((m) => m.entry.id));
       if (ids.size === 0) continue;
@@ -984,11 +992,12 @@ function checkMulti(
       "",
       `${result.occurrences.length} label occurrences in changed lines; confirm each means its entry:`,
     );
-    let previousId: string | undefined;
+    let previousHeader: string | undefined;
     for (const occurrence of result.occurrences) {
-      if (occurrence.id !== previousId) {
+      const groupHeader = `${occurrence.id}\0${occurrence.label}\0${occurrence.meaning}`;
+      if (groupHeader !== previousHeader) {
         lines.push(`${occurrence.id} ${quote(occurrence.label)}: ${occurrence.meaning}`);
-        previousId = occurrence.id;
+        previousHeader = groupHeader;
       }
       lines.push(
         `  ${occurrence.path}:${occurrence.line}:${occurrence.column} ${quote(occurrence.text)}`,
@@ -1164,10 +1173,10 @@ function resolveOperationTarget(
     if (discovered.length > 1) return { error: `no entry ${id} in any thesaurus` };
     return { name: discovered[0]?.name ?? "default" };
   }
-  if (discovered.length > 1) {
-    return { error: "action update requires thesaurus when multiple thesauri exist" };
+  if (discovered.every((d) => d.name === "default")) {
+    return { name: "default" };
   }
-  return { name: discovered[0]?.name ?? "default" };
+  return { error: "action update requires thesaurus when multiple thesauri exist" };
 }
 
 function computeTargetScope(
@@ -1176,9 +1185,6 @@ function computeTargetScope(
   documents: ReadonlyMap<string, string>,
   settingsOverride?: { readonly include?: readonly string[]; readonly exclude?: readonly string[] },
 ): ReadonlySet<string> | undefined {
-  if (discovered.length <= 1 && settingsOverride === undefined && targetName === "default") {
-    return undefined;
-  }
   const entries = discovered.map((d) => ({
     name: d.name,
     settings: parseTermsFile(d.bytes, d.path).settings,

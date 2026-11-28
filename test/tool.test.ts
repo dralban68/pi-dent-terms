@@ -1916,3 +1916,170 @@ test("multi-thesaurus: discovery, scoping, T007 overlaps, find/check, and infere
     text: "owner docs/api/endpoint.md matches multiple thesauri (default, api); pass thesaurus",
   });
 });
+
+// specs/terms-tool.md#find, specs/terms-tool.md#validation, specs/terms-tool.md#operations, and specs/terms-tool.md#check
+test("multi-thesaurus: edge cases (find scope, update settings, default exclude, writeTermsAt safety, real FS)", async (t) => {
+  const { mkdtemp, mkdir, readFile, rm, writeFile } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { execFile } = await import("node:child_process");
+  const { promisify } = await import("node:util");
+  const { realWorkspace } = await import("../lib/workspace.ts");
+  const exec = promisify(execFile);
+
+  const enc = new TextEncoder();
+  const files = new Map<string, Uint8Array>([
+    [
+      "default",
+      enc.encode(
+        ["settings:", "  exclude:", "    - docs/excluded.md", `terms:\n${RENDERED}`].join("\n"),
+      ),
+    ],
+    [
+      "api",
+      enc.encode(
+        [
+          "settings:",
+          "  include:",
+          "    - docs/api/**",
+          "terms:",
+          "  - id: rendered-view",
+          "    label: rendered view",
+          "    meaning: API rendered view.",
+          "    owner: docs/api/a.md",
+          "    group: API",
+          "    key: confusable",
+          "    status: active",
+          "    history:",
+          "      - { date: 2026-01-02, op: add }",
+        ].join("\n") + "\n",
+      ),
+    ],
+  ]);
+  const docs: Record<string, string> = {
+    "docs/view.md": "rendered view and `cand`.\n",
+    "docs/excluded.md": "rendered view and html preview.\n",
+    "docs/api/a.md": "rendered view and `cand`.\n",
+    "docs/api/b.md": "`apiOnly`.\n",
+    "docs/api/c.md": "`apiOnly`.\n",
+  };
+  const io: WorkspaceAccess = {
+    ...fakeWorkspace({ documents: docs }).io,
+    async listTerms() {
+      return files;
+    },
+    async writeTermsAt(_root, path, text) {
+      const name = path === ".pi/pi-dent/terms.yaml" ? "default" : "api";
+      files.set(name, enc.encode(text));
+    },
+  };
+
+  // find with thesaurus: "default" and uses: true must NOT include docs/api/a.md
+  const foundDefault = await runTerms(
+    { action: "find", query: "rendered", thesaurus: "default", uses: true },
+    depsOver(io),
+  );
+  assert.equal(foundDefault.isError, false);
+  if (!foundDefault.isError && foundDefault.details.action === "find") {
+    assert.deepEqual(
+      foundDefault.details.uses?.map((u) => u.path),
+      ["docs/view.md"],
+    );
+  }
+
+  // update with include + entry-level field without id is rejected
+  assert.deepEqual(
+    await runTerms({ action: "update", include: [], meaning: "ignored" }, depsOver(io)),
+    { isError: true, text: "action update requires id" },
+  );
+
+  // update settings-only without thesaurus when multiple thesauri exist is rejected
+  assert.deepEqual(await runTerms({ action: "update", include: [] }, depsOver(io)), {
+    isError: true,
+    text: "action update requires thesaurus when multiple thesauri exist",
+  });
+
+  // update settings-only on absent named thesaurus refuses
+  assert.deepEqual(
+    await runTerms({ action: "update", thesaurus: "missing", include: ["x/**"] }, depsOver(io)),
+    { isError: true, text: "no terms file at .pi/pi-dent/terms.missing.yaml" },
+  );
+
+  // check with thesaurus: "api" scopes candidates to api's scope only ("apiOnly", not "cand")
+  const apiCheck = await runTerms({ action: "check", thesaurus: "api" }, depsOver(io));
+  assert.equal(apiCheck.isError, false);
+  if (!apiCheck.isError && apiCheck.details.action === "check") {
+    assert.deepEqual(apiCheck.details.candidates, [
+      { text: "apiOnly", paths: ["docs/api/b.md", "docs/api/c.md"] },
+    ]);
+  }
+
+  // rename on single default with exclude does not emit occurrences from excluded doc
+  const defaultBytes = files.get("default");
+  assert.ok(defaultBytes !== undefined);
+  const singleDefaultIo: WorkspaceAccess = {
+    ...fakeWorkspace({ documents: docs }).io,
+    async listTerms() {
+      return new Map([["default", defaultBytes]]);
+    },
+    async writeTermsAt() {},
+  };
+  const renamed = await runTerms(
+    { action: "rename", id: "rendered-view", label: "display view" },
+    depsOver(singleDefaultIo),
+  );
+  assert.equal(renamed.isError, false);
+  if (!renamed.isError && renamed.details.action === "rename") {
+    assert.deepEqual(
+      renamed.details.edits.map((e) => e.path),
+      ["docs/api/a.md", "docs/view.md"],
+    );
+  }
+
+  // writeTermsAt safety: never fall back to writeTerms for a named thesaurus
+  const noWriteAtIo: WorkspaceAccess = {
+    ...fakeWorkspace({ documents: docs }).io,
+    async listTerms() {
+      return files;
+    },
+  };
+  const unsafeWrite = await runTerms(
+    { action: "update", thesaurus: "api", exclude: ["docs/api/b.md"] },
+    depsOver(noWriteAtIo),
+  );
+  assert.deepEqual(unsafeWrite, {
+    isError: true,
+    text: "cannot write .pi/pi-dent/terms.api.yaml: writeTermsAt is not supported",
+  });
+
+  // Real filesystem discovery: ignores terms.default.yaml, supports named-only, preserves default
+  const repo = await mkdtemp(join(tmpdir(), "pi-dent-terms-multi-"));
+  t.after(() => rm(repo, { recursive: true, force: true }));
+  await exec("git", ["init", "-q"], { cwd: repo });
+  await mkdir(join(repo, ".pi", "pi-dent"), { recursive: true });
+  await mkdir(join(repo, "docs", "api"), { recursive: true });
+  await writeFile(join(repo, "docs", "api", "a.md"), "api term\n");
+  await writeFile(join(repo, ".pi", "pi-dent", "terms.default.yaml"), "ignored: true\n");
+  await exec("git", ["add", "."], { cwd: repo });
+  const realDeps: TermsDependencies = { cwd: repo, io: realWorkspace, today: () => "2026-11-14" };
+  const createdNamed = await runTerms(
+    {
+      action: "add",
+      thesaurus: "api",
+      include: ["docs/api/**"],
+      id: "api-term",
+      label: "api term",
+      meaning: "An API term.",
+      owner: "docs/api/a.md",
+      group: "API",
+      key: "confusable",
+    },
+    realDeps,
+  );
+  assert.equal(createdNamed.isError, false);
+  const discovered = await realWorkspace.listTerms?.(repo);
+  assert.ok(discovered !== undefined);
+  assert.deepEqual([...discovered.keys()], ["api"]);
+  const onDisk = await readFile(join(repo, ".pi", "pi-dent", "terms.api.yaml"), "utf8");
+  assert.ok(onDisk.includes('include:\n    - "docs/api/**"'));
+});

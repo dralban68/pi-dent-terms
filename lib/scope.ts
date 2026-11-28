@@ -10,18 +10,18 @@ const REGEX_META = /[.*+?^${}()|[\]\\]/g;
 
 /** Compiles a workspace-relative glob pattern to a regular expression (specs/terms.md#root). */
 function compileGlob(pattern: string): RegExp {
-  if (pattern === "**") return /^.*$/u;
+  if (pattern === "**") return /^[\s\S]*$/u;
   let re = "^";
   let i = 0;
   while (i < pattern.length) {
-    if (pattern.startsWith("**/", i)) {
-      re += "(?:.+/)?";
+    if ((i === 0 || pattern[i - 1] === "/") && pattern.startsWith("**/", i)) {
+      re += "(?:[\\s\\S]+/)?";
       i += 3;
     } else if (i + 3 === pattern.length && pattern.startsWith("/**", i)) {
-      re += "(?:/.*)?";
+      re += "(?:/[\\s\\S]*)?";
       i += 3;
     } else if (pattern.startsWith("**", i)) {
-      re += ".*";
+      re += "[\\s\\S]*";
       i += 2;
     } else if (pattern[i] === "*") {
       re += "[^/]*";

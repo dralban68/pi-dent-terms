@@ -176,7 +176,10 @@ const hold = (to: string | null): Hold => ({ to });
 type Step = Plan | { readonly refusal: string };
 
 interface Context {
+  readonly filePath: string;
   readonly documents: ReadonlyMap<string, string>;
+  readonly scopedDocuments: ReadonlyMap<string, string>;
+  readonly hasSettingsOverride: boolean;
   readonly date: string;
 }
 
@@ -204,7 +207,21 @@ export function runOperation(input: OperationInput): OperationResult {
     model = { settings: parsed.settings, entries: parsed.entries.map((record) => record.entry) };
   }
 
-  const step = plan(model, { documents: input.documents, date: input.date }, op);
+  const scopedDocuments =
+    input.scope === undefined
+      ? input.documents
+      : new Map([...input.documents].filter(([path]) => input.scope?.has(path)));
+  const step = plan(
+    model,
+    {
+      filePath,
+      documents: input.documents,
+      scopedDocuments,
+      hasSettingsOverride: input.settings !== undefined,
+      date: input.date,
+    },
+    op,
+  );
   if ("refusal" in step) {
     return { ok: false, refusal: step.refusal };
   }
@@ -216,7 +233,10 @@ export function runOperation(input: OperationInput): OperationResult {
           ...(input.settings.include === undefined ? {} : { include: input.settings.include }),
           ...(input.settings.exclude === undefined ? {} : { exclude: input.settings.exclude }),
         };
-  const text = writeTermsFile({ settings: mergedSettings, entries: step.model.entries });
+  const text = writeTermsFile(
+    { settings: mergedSettings, entries: step.model.entries },
+    filePath === TERMS_PATH,
+  );
   const next = parseTermsFile(new TextEncoder().encode(text), filePath);
   const ws = analyseWorkspace(next, input.documents, undefined, input.scope);
   const failure = refusalFour(step, ws);
@@ -241,26 +261,33 @@ export function updateScopeSettings(input: {
 }):
   | { readonly ok: true; readonly text: string }
   | { readonly ok: false; readonly refusal: string } {
-  let model: TermsModel;
   if (input.termsBytes === undefined) {
-    model = { settings: {}, entries: [] };
-  } else {
-    const parsed = parseTermsFile(input.termsBytes, input.filePath);
-    const first = parsed.t001[0];
-    if (first !== undefined) {
-      return {
-        ok: false,
-        refusal: `${input.filePath} has T001 findings; fix them first: ${findingText(first)}`,
-      };
-    }
-    model = { settings: parsed.settings, entries: parsed.entries.map((record) => record.entry) };
+    return { ok: false, refusal: `no terms file at ${input.filePath}` };
   }
+  const parsed = parseTermsFile(input.termsBytes, input.filePath);
+  const first = parsed.t001[0];
+  if (first !== undefined) {
+    return {
+      ok: false,
+      refusal: `${input.filePath} has T001 findings; fix them first: ${findingText(first)}`,
+    };
+  }
+  const model: TermsModel = {
+    settings: parsed.settings,
+    entries: parsed.entries.map((record) => record.entry),
+  };
   const nextSettings = {
     ...model.settings,
     ...(input.include === undefined ? {} : { include: input.include }),
     ...(input.exclude === undefined ? {} : { exclude: input.exclude }),
   };
-  return { ok: true, text: writeTermsFile({ settings: nextSettings, entries: model.entries }) };
+  return {
+    ok: true,
+    text: writeTermsFile(
+      { settings: nextSettings, entries: model.entries },
+      input.filePath === TERMS_PATH,
+    ),
+  };
 }
 
 function plan(model: TermsModel, ctx: Context, op: OperationParams): Step {
@@ -430,7 +457,9 @@ function planUpdate(model: TermsModel, ctx: Context, p: UpdateParams): Step {
         : value.distinguish.filter((item) => item !== id),
     }));
   }
-  if (changed.size === 0) return refuse(`update makes no changes to ${id}`);
+  if (changed.size === 0 && !ctx.hasSettingsOverride) {
+    return refuse(`update makes no changes to ${id}`);
+  }
   const next = updateEntries(model, updates);
   return {
     model: next,
@@ -690,7 +719,7 @@ function planReown(model: TermsModel, ctx: Context, p: ReownParams): Step {
 function planImport(model: TermsModel, ctx: Context, p: ImportParams): Step {
   if (model.entries.length > 0) {
     return refuse(
-      `import needs a terms file without entries; ${TERMS_PATH} has ${model.entries.length}`,
+      `import needs a terms file without entries; ${ctx.filePath} has ${model.entries.length}`,
     );
   }
   const path = trimWhiteSpace(p.path);
@@ -698,7 +727,7 @@ function planImport(model: TermsModel, ctx: Context, p: ImportParams): Step {
   if (text === undefined) {
     return refuse(`${path} is not a document`);
   }
-  const result = readThesaurus(path, text, ctx.date, ctx.documents);
+  const result = readThesaurus(path, text, ctx.date, ctx.scopedDocuments);
   if ("refusal" in result) {
     return refuse(result.refusal);
   }

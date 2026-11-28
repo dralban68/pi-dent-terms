@@ -78,6 +78,9 @@ export async function writeTermsFileAt(
     await io.writeTermsAt(root, path, text);
     return;
   }
+  if (path !== TERMS_PATH) {
+    throw new TermsError(`cannot write ${path}: writeTermsAt is not supported`);
+  }
   await io.writeTerms(root, text);
 }
 
@@ -274,11 +277,17 @@ export const realWorkspace: WorkspaceAccess = {
       if (code === "ENOENT" || code === "ENOTDIR") return new Map();
       throw new TermsError(`cannot read ${TERMS_DIR}: ${fileProblem(error)}`);
     }
-    const found = new Map<string, Uint8Array>();
+    const named: { name: string; path: string }[] = [];
     for (const entry of entries) {
       const path = `${TERMS_DIR}/${entry}`;
       const name = thesaurusNameOfPath(path);
-      if (name === undefined) continue;
+      if (name !== undefined) named.push({ name, path });
+    }
+    named.sort((a, b) =>
+      a.name === "default" ? -1 : b.name === "default" ? 1 : compareUtf16(a.name, b.name),
+    );
+    const found = new Map<string, Uint8Array>();
+    for (const { name, path } of named) {
       try {
         found.set(name, await readFile(join(root, path)));
       } catch (error) {

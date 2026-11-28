@@ -82,20 +82,20 @@ operations](terms.md#operations)); `merge` passes the one id of `into` as its `i
 Execution-time validation MUST reject the call with the error text of the first failing check,
 in this order, before any file is read:
 
-| #   | Check                                                                                                                                   | Error text                                                      |
-| --- | --------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| 1   | A field other than `action` that the action does not accept is present (first such field in table order)                                | `<field> is not valid for action <action>`                      |
-| 2   | A required field of the action is absent (first such field in table order; `update` requires `id` unless `include` or `exclude` is set) | `action <action> requires <field>`                              |
-| 3   | A string field is empty after trimming (first such field in table order)                                                                | `<field> must be a non-empty string`                            |
-| 4   | A list field holds an item that is empty after trimming (first such field in table order)                                               | `<field> must hold non-empty strings`                           |
-| 5   | `merge`: `into` does not hold exactly one item                                                                                          | `merge takes exactly one id in into`                            |
-| 6   | `find`: none of `query`, `status`, `key`, `group`, and `owner` is present                                                               | `action find requires query or a filter`                        |
-| 7   | `update`: `status` is `deprecated`                                                                                                      | `update takes status active only; use deprecate`                |
-| 8   | `check`: both `paths` and `changes` are present                                                                                         | `check takes paths or changes, not both`                        |
-| 9   | `changes`: the change set is not valid ([terms.md, change checks](terms.md#change-checks))                                              | see below                                                       |
-| 10  | `paths`: `paths` is empty, holds a non-`.md` or non-workspace path, or repeats a path                                                   | see below                                                       |
-| 11  | `thesaurus`: not `"default"` and does not match `^[a-z0-9]+(-[a-z0-9]+)*$`                                                              | `thesaurus must be "default" or match ^[a-z0-9]+(-[a-z0-9]+)*$` |
-| 12  | `include` or `exclude`: an item is not a valid glob pattern ([terms.md, root](terms.md#root))                                           | `<field>[<i>] must be a valid glob pattern`                     |
+| #   | Check                                                                                                                                                                       | Error text                                                      |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| 1   | A field other than `action` that the action does not accept is present (first such field in table order)                                                                    | `<field> is not valid for action <action>`                      |
+| 2   | A required field of the action is absent (first such field in table order; `update` requires `id` unless `include` or `exclude` is set and no entry-level field is present) | `action <action> requires <field>`                              |
+| 3   | A string field is empty after trimming (first such field in table order)                                                                                                    | `<field> must be a non-empty string`                            |
+| 4   | A list field holds an item that is empty after trimming (first such field in table order)                                                                                   | `<field> must hold non-empty strings`                           |
+| 5   | `merge`: `into` does not hold exactly one item                                                                                                                              | `merge takes exactly one id in into`                            |
+| 6   | `find`: none of `query`, `status`, `key`, `group`, and `owner` is present                                                                                                   | `action find requires query or a filter`                        |
+| 7   | `update`: `status` is `deprecated`                                                                                                                                          | `update takes status active only; use deprecate`                |
+| 8   | `check`: both `paths` and `changes` are present                                                                                                                             | `check takes paths or changes, not both`                        |
+| 9   | `changes`: the change set is not valid ([terms.md, change checks](terms.md#change-checks))                                                                                  | see below                                                       |
+| 10  | `paths`: `paths` is empty, holds a non-`.md` or non-workspace path, or repeats a path                                                                                       | see below                                                       |
+| 11  | `thesaurus`: not `"default"` and does not match `^[a-z0-9]+(-[a-z0-9]+)*$`                                                                                                  | `thesaurus must be "default" or match ^[a-z0-9]+(-[a-z0-9]+)*$` |
+| 12  | `include` or `exclude`: an item is not a valid glob pattern ([terms.md, root](terms.md#root))                                                                               | `<field>[<i>] must be a valid glob pattern`                     |
 
 Trimming removes leading and trailing white space ([terms.md, phrases](terms.md#phrases)). Every
 string, and every item of a list, is used trimmed, except `before`, which is used as given.
@@ -203,13 +203,13 @@ U+0000-containing external owner files without an error.
 The extension MUST NOT read a file or run Git to derive a change set: `changes` is used as given. An
 operation's date is the current calendar date in the local time zone of the process. A refusal of an
 operation ([terms.md, common rules](terms.md#common-rules)) is a tool error with the refusal text.
-Otherwise the extension MUST write the new terms file text to `.pi/pi-dent/terms.yaml`, creating
+Otherwise the extension MUST write the new terms file text to `<termsFilePath>`, creating
 `.pi/` and `.pi/pi-dent/` when they are absent. It MUST write the text to a new file in the
 directory of the terms file's target and rename that file over the target, so that a failed write
 leaves the previous terms file unchanged and removes the new file. It MUST NOT write any other file,
 including a `.gitignore` in `.pi/pi-dent/`; a failed write is a tool error `cannot write
-.pi/pi-dent/terms.yaml: <code>`. The target is the file a symbolic link at `.pi/pi-dent/terms.yaml`
-resolves to, else `.pi/pi-dent/terms.yaml`.
+<termsFilePath>: <code>`. The target is the file a symbolic link at `<termsFilePath>`
+resolves to, else `<termsFilePath>`.
 
 When a call's abort signal fires while a Git command of the call runs, the extension MUST end that
 Git process; the call is then rejected as a Git failure (`git failed: <message>`).
@@ -283,12 +283,13 @@ thesauri); otherwise all discovered thesauri are checked. Without `changes` and 
 the text is the line `<n> findings · <d> documents · <e> entries`, then the text of each finding of
 the check ([terms.md, findings](terms.md#findings)), in order, one per line. `<d>` is the number of
 documents and `<e>` the total number of items of `terms` across the checked terms files. When the
-workspace has at least one repeated unregistered code span ([terms.md, uses](terms.md#uses)), the
-finding lines (or the header when there are none) are followed by an empty line, the line `<k>
-unregistered code spans in 2 or more documents (advisory):`, and one line per item in order:
-`  "<text>" (<d> documents: <paths>)`, `<paths>` being its paths joined by `, `. `details` is
-`{ action: "check", findings: [{ path, line, column, code, message }…] }` in finding order, and also
-holds `candidates: [{ text, paths }…]` in the same order when there is at least one item.
+checked thesauri's scopes have at least one repeated unregistered code span ([terms.md,
+uses](terms.md#uses)), the finding lines (or the header when there are none) are followed by an
+empty line, the line `<k> unregistered code spans in 2 or more documents (advisory):`, and one
+line per item in order: `  "<text>" (<d> documents: <paths>)`, `<paths>` being its paths joined by
+`, `. `details` is `{ action: "check", findings: [{ path, line, column, code, message }…] }` in
+finding order, and also holds `candidates: [{ text, paths }…]` in the same order when there is at
+least one item.
 
 With `paths`, each listed path is read as a document of the workspace; if any path is not a
 document of the workspace, the call MUST be rejected with `<path> is not a document` for the first
@@ -320,11 +321,14 @@ thesaurus` if more than one); `add` with an external `owner` uses `"default"`; `
 (`update`, `rename`, `merge`, `split`, `deprecate`, `reown`) infer the one discovered thesaurus
 holding `id` (rejecting with `id <id> exists in multiple thesauri (<names>); pass thesaurus` if more
 than one, or `no entry <id> in any thesaurus` if none when multiple thesauri exist); `update` with
-`include` or `exclude` and no `id` uses `"default"` when at most one thesaurus exists, else requires
-`thesaurus`. When `include` or `exclude` is passed to `add`, `update`, or `import`, it sets
-`settings.include` or `settings.exclude` on the target thesaurus. The text is the summary line,
-then ` · <termsFilePath> written` appended to it, then the edit list block, then, for `import`,
-the candidate block.
+`include` or `exclude` and no `id` uses `"default"` when at most `"default"` exists, else requires
+`thesaurus` (rejecting with `action update requires thesaurus when multiple thesauri exist`),
+refuses with `no terms file at <termsFilePath>` when that file is absent, and gives the summary
+`Updated settings · <termsFilePath> written` with `No occurrences to edit.` and `edits: []`. When
+`include` or `exclude` is passed to `add`, `update`, or `import`, it sets `settings.include` or
+`settings.exclude` on the target thesaurus (on `update` with `id`, even when no entry field is
+changed). The text is the summary line, then ` · <termsFilePath> written` appended to it, then the
+edit list block, then, for `import`, the candidate block.
 
 | Action      | Summary line                                                                                                                                      |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -411,18 +411,21 @@ function entryLines(entry: Entry): string[] {
 /**
  * The canonical form of the terms file (specs/terms.md#canonical-form): entries are written in the order given.
  */
-export function writeTermsFile(model: TermsModel): string {
+export function writeTermsFile(model: TermsModel, isDefault = true): string {
   const lines: string[] = [];
-  const hasSettings =
-    model.settings.checkAfterEdit !== undefined ||
-    model.settings.include !== undefined ||
-    (model.settings.exclude !== undefined && model.settings.exclude.length > 0);
+  const writeIncludeEmpty =
+    isDefault && model.settings.include !== undefined && model.settings.include.length === 0;
+  const hasInclude =
+    (model.settings.include !== undefined && model.settings.include.length > 0) ||
+    writeIncludeEmpty;
+  const hasExclude = model.settings.exclude !== undefined && model.settings.exclude.length > 0;
+  const hasSettings = model.settings.checkAfterEdit !== undefined || hasInclude || hasExclude;
   if (hasSettings) {
     lines.push("settings:");
     if (model.settings.checkAfterEdit !== undefined) {
       lines.push(`  checkAfterEdit: ${model.settings.checkAfterEdit ? "true" : "false"}`);
     }
-    if (model.settings.include !== undefined) {
+    if (hasInclude && model.settings.include !== undefined) {
       if (model.settings.include.length === 0) {
         lines.push("  include: []");
       } else {
@@ -432,7 +435,7 @@ export function writeTermsFile(model: TermsModel): string {
         }
       }
     }
-    if (model.settings.exclude !== undefined && model.settings.exclude.length > 0) {
+    if (hasExclude && model.settings.exclude !== undefined) {
       lines.push("  exclude:");
       for (const pattern of model.settings.exclude) {
         lines.push(`    - ${scalar(pattern)}`);

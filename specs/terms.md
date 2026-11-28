@@ -82,10 +82,10 @@ type, gives one T001 finding and counts as absent.
 | `exclude`        | glob[], optional  | Workspace-relative glob patterns excluded from this thesaurus's scope.                                                     |
 
 A glob pattern is a one-line string with no leading or trailing white space, no U+0000, no leading
-`/`, and no `..` segment. In a glob pattern matched against a workspace path: `**/` (or `/**`, or
-`**` as a whole pattern) matches zero or more path segments; any other `**` matches zero or more
-characters; `*` matches zero or more characters other than `/`; `?` matches one character other
-than `/`; every other character matches itself.
+`/`, and no `..` segment. In a glob pattern matched against a workspace path: `**/` at the start
+of the pattern or after `/`, `/**` at the end, or `**` as the whole pattern matches zero or more
+path segments; any other `**` matches zero or more characters; `*` matches zero or more characters
+other than `/`; `?` matches one character other than `/`; every other character matches itself.
 
 For a named thesaurus, `include` defaults to empty (matching no document) when absent; its scope
 is the documents matching at least one `include` pattern and no `exclude` pattern. For `"default"`,
@@ -319,10 +319,11 @@ remains a barrier under [prose runs](#prose-runs): it gives no occurrence, so no
 and no edit list item. For T006 an available external owner text is parsed and tested for use by
 these same rules without becoming a document.
 
-An unregistered code span of a workspace is a code span in a document whose normalised content
-holds at least one word character ([phrases](#phrases)) and equals no variant's text
-([phrases](#phrases)) of any entry left in under [entries](#entries). A repeated unregistered
-code span is one that appears in two or more distinct documents of the workspace; each holds its
+An unregistered code span of a document in a thesaurus's scope is a code span whose normalised
+content holds at least one word character ([phrases](#phrases)) and equals no variant's text
+([phrases](#phrases)) of any entry left in under [entries](#entries) in any thesaurus whose scope
+contains that document. A repeated unregistered code span of a set of checked thesauri is one that
+appears in two or more distinct documents across those thesauri's scopes; each holds its
 normalised text and those documents' paths in ascending order. Repeated unregistered code spans
 are ordered by descending document count, then ascending text in UTF-16 code units.
 
@@ -337,11 +338,13 @@ then column, then code, then message, each ascending by UTF-16 code units or num
 finding has the same weight: there is no severity level.
 
 The file checks are those that [file checks](#file-checks) lists; the prose checks of a document
-are those that [prose checks](#prose-checks) lists, for that document. The check of a workspace
-gives the findings of the file checks and of the prose checks of every document, ordered, with
+for a thesaurus are those that [prose checks](#prose-checks) lists, when that document is in the
+thesaurus's scope. The check of a workspace gives the findings of the file checks of each
+thesaurus and of the prose checks of every document in each thesaurus's scope, ordered, with
 every finding a valid suppression comment suppresses left out. The prose check of a list of
-documents gives the findings of the prose checks of each listed document, ordered, with every
-finding a valid suppression comment suppresses left out.
+documents gives the findings of the prose checks of each listed document for its governing
+thesaurus (or thesauri), ordered, with every finding a valid suppression comment suppresses left
+out.
 
 ### 5.2 File checks {#file-checks}
 
@@ -524,9 +527,9 @@ removed.
 An operation MUST refuse, with the text of the first that applies, when:
 
 1. the terms file is absent and the operation is neither `add` nor `import`:
-   `no terms file at .pi/pi-dent/terms.yaml`;
+   `no terms file at <termsFilePath>`;
 2. the terms file gives a T001 finding:
-   `.pi/pi-dent/terms.yaml has T001 findings; fix them first: <finding text>`, with the first
+   `<termsFilePath> has T001 findings; fix them first: <finding text>`, with the first
    such finding;
 3. an id `<x>` of a parameter that the operation's section says names an active entry, taken in
    parameter order and then list order, is no entry's `id`: `no entry <x>`, or names a
@@ -537,7 +540,8 @@ An operation MUST refuse, with the text of the first that applies, when:
    with the first such finding.
 
 The edit list holds the occurrences that the operation's section names, in the new terms
-file's matching, ordered by path, line, and column, without an occurrence of kind `reject` that
+file's matching over the documents in that thesaurus's scope ([root](#root)), ordered by path,
+line, and column, without an occurrence of kind `reject` that
 a valid P001 suppression comment suppresses or one of kind `deprecated` that a valid P002
 suppression comment suppresses. Each item is the occurrence's path, line, column, source text as
 `old`, and a suggested text as `new`, or none:
@@ -614,7 +618,7 @@ Parameters: `id`, naming an active entry, and `owner`. Refusal:
 `import` builds the entries of an empty terms file from a thesaurus table of one document.
 Parameter: `path`. Refusals, in order:
 
-1. `import needs a terms file without entries; .pi/pi-dent/terms.yaml has <n>` when the terms
+1. `import needs a terms file without entries; <termsFilePath> has <n>` when the terms
    file has at least one entry;
 2. `<path> is not a document` when `path` is not a document;
 3. `<path> has no thesaurus table` when the document has no thesaurus table;
@@ -642,8 +646,9 @@ one active entry, the entries placed in ascending `id` order:
 | `history`     | One item with `op` `import` and the operand `from` set to `path`.                                                                                                                                                                                            |
 
 The operation MUST set an imported entry's `key` to `local` when its owner is a workspace
-document and the set of workspace documents that use the entry ([uses](#uses)), computed in the
-proposed file's matching, is exactly that owner; else to `confusable` when that set holds exactly
+document and the set of documents in the thesaurus's scope ([root](#root)) that use the entry
+([uses](#uses)), computed in the proposed file's matching, is exactly that owner; else to
+`confusable` when that set holds exactly
 one document; otherwise to `shared`. An external owner never gives `local`, and is not a use. The
 operation also gives the ids assigned `local`,
 in ascending `id` order, an empty list when none qualify.
