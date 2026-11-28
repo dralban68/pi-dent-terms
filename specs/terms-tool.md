@@ -41,31 +41,34 @@ The parameter schema is a JSON object schema with `type: "object"` and
 in the schema and admits `null` beside the type in the table, and each action accepts only its
 fields below. A field whose value is `null` counts as absent.
 
-| Field               | Type                                                                                                             | Actions                                                           | Contract                                                                                    |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `action`            | `"find" \| "check" \| "add" \| "update" \| "rename" \| "merge" \| "split" \| "deprecate" \| "reown" \| "import"` | all                                                               | The action ([actions](#actions)).                                                           |
-| `query`             | string? \| null                                                                                                  | `find`                                                            | The text looked up ([`find`](#find)).                                                       |
-| `uses`              | boolean? \| null                                                                                                 | `find`                                                            | Whether to list each match's occurrences and code-span uses ([`find`](#find)).              |
-| `id`                | string? \| null                                                                                                  | `add`, `update`, `rename`, `merge`, `split`, `deprecate`, `reown` | Required. The entry the operation acts on.                                                  |
-| `label`             | string? \| null                                                                                                  | `add`, `rename`                                                   | Required. The label.                                                                        |
-| `meaning`           | string? \| null                                                                                                  | `add`, `update`                                                   | Required for `add`, optional for `update`. The meaning.                                     |
-| `owner`             | string? \| null                                                                                                  | `find`, `add`, `reown`                                            | Required for `add` and `reown`. The owner path ([terms.md, documents](terms.md#documents)). |
-| `group`             | string? \| null                                                                                                  | `find`, `add`                                                     | Required for `add`. The group.                                                              |
-| `key`               | `"shared" \| "confusable" \| "local"`? \| null                                                                   | `find`, `add`, `update`                                           | Required for `add`. The key.                                                                |
-| `status`            | `"active" \| "deprecated"`? \| null                                                                              | `find`, `update`                                                  | The status; for `update`, `active` only.                                                    |
-| `reject`            | string[]? \| null                                                                                                | `add`                                                             | The reject phrases.                                                                         |
-| `distinguish`       | string[]? \| null                                                                                                | `add`                                                             | The ids to distinguish.                                                                     |
-| `addReject`         | string[]? \| null                                                                                                | `update`                                                          | Reject phrases to add.                                                                      |
-| `removeReject`      | string[]? \| null                                                                                                | `update`                                                          | Reject phrases to remove.                                                                   |
-| `addDistinguish`    | string[]? \| null                                                                                                | `update`                                                          | Distinguish ids to add symmetrically.                                                       |
-| `removeDistinguish` | string[]? \| null                                                                                                | `update`                                                          | Distinguish ids to remove symmetrically.                                                    |
-| `forms`             | string[]? \| null                                                                                                | `add`, `rename`                                                   | The irregular forms of the label.                                                           |
-| `into`              | string[]? \| null                                                                                                | `merge`, `split`                                                  | Required. The ids merged or split into.                                                     |
-| `reason`            | `"renamed" \| "out-of-scope"`? \| null                                                                           | `deprecate`                                                       | Required. The reason.                                                                       |
-| `replacedBy`        | string[]? \| null                                                                                                | `deprecate`                                                       | The replacements.                                                                           |
-| `path`              | string? \| null                                                                                                  | `import`                                                          | Required. The workspace path of the document holding the table.                             |
-| `changes`           | object[]? \| null                                                                                                | `check`                                                           | The change set ([terms.md, change checks](terms.md#change-checks)).                         |
-| `paths`             | string[]? \| null                                                                                                | `check`                                                           | The workspace paths of the documents to prose-check ([`check`](#check)).                    |
+| Field               | Type                                                                                                             | Actions                                                           | Contract                                                                                         |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `action`            | `"find" \| "check" \| "add" \| "update" \| "rename" \| "merge" \| "split" \| "deprecate" \| "reown" \| "import"` | all                                                               | The action ([actions](#actions)).                                                                |
+| `thesaurus`         | string? \| null                                                                                                  | all                                                               | The thesaurus name (`"default"` or `^[a-z0-9]+(-[a-z0-9]+)*$`).                                  |
+| `include`           | string[]? \| null                                                                                                | `add`, `update`, `import`                                         | The `include` globs for the thesaurus's scope ([terms.md, root](terms.md#root)).                 |
+| `exclude`           | string[]? \| null                                                                                                | `add`, `update`, `import`                                         | The `exclude` globs for the thesaurus's scope ([terms.md, root](terms.md#root)).                 |
+| `query`             | string? \| null                                                                                                  | `find`                                                            | The text looked up ([`find`](#find)).                                                            |
+| `uses`              | boolean? \| null                                                                                                 | `find`                                                            | Whether to list each match's occurrences and code-span uses ([`find`](#find)).                   |
+| `id`                | string? \| null                                                                                                  | `add`, `update`, `rename`, `merge`, `split`, `deprecate`, `reown` | Required except on `update` when `include` or `exclude` is set. The entry the operation acts on. |
+| `label`             | string? \| null                                                                                                  | `add`, `rename`                                                   | Required. The label.                                                                             |
+| `meaning`           | string? \| null                                                                                                  | `add`, `update`                                                   | Required for `add`, optional for `update`. The meaning.                                          |
+| `owner`             | string? \| null                                                                                                  | `find`, `add`, `reown`                                            | Required for `add` and `reown`. The owner path ([terms.md, documents](terms.md#documents)).      |
+| `group`             | string? \| null                                                                                                  | `find`, `add`                                                     | Required for `add`. The group.                                                                   |
+| `key`               | `"shared" \| "confusable" \| "local"`? \| null                                                                   | `find`, `add`, `update`                                           | Required for `add`. The key.                                                                     |
+| `status`            | `"active" \| "deprecated"`? \| null                                                                              | `find`, `update`                                                  | The status; for `update`, `active` only.                                                         |
+| `reject`            | string[]? \| null                                                                                                | `add`                                                             | The reject phrases.                                                                              |
+| `distinguish`       | string[]? \| null                                                                                                | `add`                                                             | The ids to distinguish.                                                                          |
+| `addReject`         | string[]? \| null                                                                                                | `update`                                                          | Reject phrases to add.                                                                           |
+| `removeReject`      | string[]? \| null                                                                                                | `update`                                                          | Reject phrases to remove.                                                                        |
+| `addDistinguish`    | string[]? \| null                                                                                                | `update`                                                          | Distinguish ids to add symmetrically.                                                            |
+| `removeDistinguish` | string[]? \| null                                                                                                | `update`                                                          | Distinguish ids to remove symmetrically.                                                         |
+| `forms`             | string[]? \| null                                                                                                | `add`, `rename`                                                   | The irregular forms of the label.                                                                |
+| `into`              | string[]? \| null                                                                                                | `merge`, `split`                                                  | Required. The ids merged or split into.                                                          |
+| `reason`            | `"renamed" \| "out-of-scope"`? \| null                                                                           | `deprecate`                                                       | Required. The reason.                                                                            |
+| `replacedBy`        | string[]? \| null                                                                                                | `deprecate`                                                       | The replacements.                                                                                |
+| `path`              | string? \| null                                                                                                  | `import`                                                          | Required. The workspace path of the document holding the table.                                  |
+| `changes`           | object[]? \| null                                                                                                | `check`                                                           | The change set ([terms.md, change checks](terms.md#change-checks)).                              |
+| `paths`             | string[]? \| null                                                                                                | `check`                                                           | The workspace paths of the documents to prose-check ([`check`](#check)).                         |
 
 Each item of `changes` is an object schema with `additionalProperties: false`, the required fields
 `path` (string) and `before` (string or `null`), and the optional field `from` (string or `null`,
@@ -79,18 +82,20 @@ operations](terms.md#operations)); `merge` passes the one id of `into` as its `i
 Execution-time validation MUST reject the call with the error text of the first failing check,
 in this order, before any file is read:
 
-| #   | Check                                                                                                    | Error text                                       |
-| --- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| 1   | A field other than `action` that the action does not accept is present (first such field in table order) | `<field> is not valid for action <action>`       |
-| 2   | A required field of the action is absent (first such field in table order)                               | `action <action> requires <field>`               |
-| 3   | A string field is empty after trimming (first such field in table order)                                 | `<field> must be a non-empty string`             |
-| 4   | A list field holds an item that is empty after trimming (first such field in table order)                | `<field> must hold non-empty strings`            |
-| 5   | `merge`: `into` does not hold exactly one item                                                           | `merge takes exactly one id in into`             |
-| 6   | `find`: none of `query`, `status`, `key`, `group`, and `owner` is present                                | `action find requires query or a filter`         |
-| 7   | `update`: `status` is `deprecated`                                                                       | `update takes status active only; use deprecate` |
-| 8   | `check`: both `paths` and `changes` are present                                                          | `check takes paths or changes, not both`         |
-| 9   | `changes`: the change set is not valid ([terms.md, change checks](terms.md#change-checks))               | see below                                        |
-| 10  | `paths`: `paths` is empty, holds a non-`.md` or non-workspace path, or repeats a path                    | see below                                        |
+| #   | Check                                                                                                                                   | Error text                                                      |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| 1   | A field other than `action` that the action does not accept is present (first such field in table order)                                | `<field> is not valid for action <action>`                      |
+| 2   | A required field of the action is absent (first such field in table order; `update` requires `id` unless `include` or `exclude` is set) | `action <action> requires <field>`                              |
+| 3   | A string field is empty after trimming (first such field in table order)                                                                | `<field> must be a non-empty string`                            |
+| 4   | A list field holds an item that is empty after trimming (first such field in table order)                                               | `<field> must hold non-empty strings`                           |
+| 5   | `merge`: `into` does not hold exactly one item                                                                                          | `merge takes exactly one id in into`                            |
+| 6   | `find`: none of `query`, `status`, `key`, `group`, and `owner` is present                                                               | `action find requires query or a filter`                        |
+| 7   | `update`: `status` is `deprecated`                                                                                                      | `update takes status active only; use deprecate`                |
+| 8   | `check`: both `paths` and `changes` are present                                                                                         | `check takes paths or changes, not both`                        |
+| 9   | `changes`: the change set is not valid ([terms.md, change checks](terms.md#change-checks))                                              | see below                                                       |
+| 10  | `paths`: `paths` is empty, holds a non-`.md` or non-workspace path, or repeats a path                                                   | see below                                                       |
+| 11  | `thesaurus`: not `"default"` and does not match `^[a-z0-9]+(-[a-z0-9]+)*$`                                                              | `thesaurus must be "default" or match ^[a-z0-9]+(-[a-z0-9]+)*$` |
+| 12  | `include` or `exclude`: an item is not a valid glob pattern ([terms.md, root](terms.md#root))                                           | `<field>[<i>] must be a valid glob pattern`                     |
 
 Trimming removes leading and trailing white space ([terms.md, phrases](terms.md#phrases)). Every
 string, and every item of a list, is used trimmed, except `before`, which is used as given.
@@ -100,14 +105,14 @@ For check 9, the items of `changes` are examined in order; for each item, its `p
 checks](terms.md#change-checks), in their order. The first failure gives its text, `<i>` being the
 item's position from 0:
 
-| Condition | Error text                                                                                |
-| --------- | ----------------------------------------------------------------------------------------- |
-| 1         | `changes[<i>].<field> must be .pi/pi-dent/terms.yaml or a workspace path ending with .md` |
-| 2         | `changes[<i>].from must be .pi/pi-dent/terms.yaml exactly when path is`                   |
-| 3         | `changes[<i>].from needs a before text`                                                   |
-| 4         | `changes[<i>].before holds a lone surrogate`                                              |
-| 5         | `changes[<i>].path repeats "<path>"`                                                      |
-| 6         | `changes[<i>].<field> repeats the base path "<p>"`                                        |
+| Condition | Error text                                                                           |
+| --------- | ------------------------------------------------------------------------------------ |
+| 1         | `changes[<i>].<field> must be a terms file path or a workspace path ending with .md` |
+| 2         | `changes[<i>].from must be the same terms file path as path`                         |
+| 3         | `changes[<i>].from needs a before text`                                              |
+| 4         | `changes[<i>].before holds a lone surrogate`                                         |
+| 5         | `changes[<i>].path repeats "<path>"`                                                 |
+| 6         | `changes[<i>].<field> repeats the base path "<p>"`                                   |
 
 Condition 1 applies to each field examined, condition 2 to `from`; conditions 3 to 6 to the item
 as a whole,
@@ -126,7 +131,7 @@ registered verbatim, and none cites a specification.
 The `description` is
 
 ```text
-Manage this workspace's thesaurus in .pi/pi-dent/terms.yaml, one preferred label per concept and no synonyms, and check the workspace's Markdown documents against it. find looks entries up by id, label, reject phrase, form, or meaning, optionally filtered by status, key, group, or owner (a filter alone lists every entry it admits), and lists each match with its meaning, status, owner, and related entries; use it to learn what a term means and before writing a domain term you are unsure of; with uses: true, it also lists each match's prose occurrences and code-span uses with line, column, and enclosing heading. check reports findings for the terms file and for every Markdown document not ignored by git, plus repeated unregistered code spans as advisory candidates; with paths, it runs prose checks on those documents only; with changes, each the changed file's path, its text before the change (null when new), and from when moved, it reports only the findings the changes introduced and lists label occurrences on changed lines, to confirm each means its entry; list every file you changed, .pi/pi-dent/terms.yaml included after an operation, and keep each before text the same across checks. add, update, rename, merge, split, deprecate, and reown change the terms file and record the change in each changed entry's history; ids are never removed. update changes an active entry's key, meaning, reject phrases, or symmetric distinguish relations, recording a replaced meaning in history, and with status active returns a deprecated entry to active; give at least one effective change. local entries are used only by their owner. An entire normalised code span matching an active label or form, or its capitalised variant, counts as a use, never an occurrence to rewrite. Owners can be workspace-relative paths with leading ../ for external files. import fills an empty terms file from a Markdown table with the columns Term, Meaning, Owner, and Avoid or distinguish. No action edits a document: the result lists the occurrences to rewrite, with a suggested text where there is one; apply them with your edit tool. To keep one occurrence on purpose, put <!-- terms-ignore P001: reason --> (or P002) on its line or as a standalone comment before it; a standalone comment targets the first nonblank line after its block.
+Manage this workspace's thesauri in .pi/pi-dent/terms.yaml ("default") and .pi/pi-dent/terms.<name>.yaml (named), one preferred label per concept and no synonyms, and check the workspace's Markdown documents against them. Pass thesaurus to target a specific thesaurus, or omit it to search/check all thesauri or infer the target from owner, path, or id; pass include/exclude on add, update, or import to configure a thesaurus's document scope. find looks entries up by id, label, reject phrase, form, or meaning, optionally filtered by status, key, group, or owner (a filter alone lists every entry it admits), and lists each match with its meaning, status, owner, and related entries; use it to learn what a term means and before writing a domain term you are unsure of; with uses: true, it also lists each match's prose occurrences and code-span uses with line, column, and enclosing heading. check reports findings for the terms files and for every Markdown document not ignored by git, plus repeated unregistered code spans as advisory candidates; with paths, it runs prose checks on those documents only; with changes, each the changed file's path, its text before the change (null when new), and from when moved, it reports only the findings the changes introduced and lists label occurrences on changed lines, to confirm each means its entry; list every file you changed, .pi/pi-dent/terms.yaml included after an operation, and keep each before text the same across checks. add, update, rename, merge, split, deprecate, and reown change the terms file and record the change in each changed entry's history; ids are never removed. update changes an active entry's key, meaning, reject phrases, or symmetric distinguish relations, recording a replaced meaning in history, and with status active returns a deprecated entry to active; give at least one effective change. local entries are used only by their owner. An entire normalised code span matching an active label or form, or its capitalised variant, counts as a use, never an occurrence to rewrite. Owners can be workspace-relative paths with leading ../ for external files. import fills an empty terms file from a Markdown table with the columns Term, Meaning, Owner, and Avoid or distinguish. No action edits a document: the result lists the occurrences to rewrite, with a suggested text where there is one; apply them with your edit tool. To keep one occurrence on purpose, put <!-- terms-ignore P001: reason --> (or P002) on its line or as a standalone comment before it; a standalone comment targets the first nonblank line after its block.
 ```
 
 The `promptSnippet` is
@@ -140,9 +145,12 @@ Each property of the parameter schema carries this `description`:
 | Field               | `description`                                                                                                                                                                               |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `action`            | `find: look entries up. check: report findings. add, update, rename, merge, split, deprecate, reown, import: change the terms file.`                                                        |
+| `thesaurus`         | `Optional thesaurus name ("default" or slug); when omitted, find/check cover all thesauri and mutations infer from owner, path, or id.`                                                     |
+| `include`           | `For add, update, or import: workspace-relative glob patterns selecting documents in this thesaurus's scope.`                                                                               |
+| `exclude`           | `For add, update, or import: workspace-relative glob patterns excluded from this thesaurus's scope.`                                                                                        |
 | `query`             | `For find: text to look for in ids, labels, reject phrases, forms, and meanings, ignoring case; optional when a filter (status, key, group, owner) is given.`                               |
 | `uses`              | `For find: when true, list each match's prose occurrences and code-span uses with line, column, and enclosing heading.`                                                                     |
-| `id`                | `The entry's id, a lowercase slug such as "rendered-view"; for add, the new id.`                                                                                                            |
+| `id`                | `The entry's id, a lowercase slug such as "rendered-view"; for add, the new id; optional on update when include or exclude is set.`                                                         |
 | `label`             | `For add and rename: the one preferred term, in base form, lowercase unless a name.`                                                                                                        |
 | `meaning`           | `For add (required) or update (optional): one sentence saying what the concept is.`                                                                                                         |
 | `owner`             | `For add and reown: the owner path of the Markdown file that defines the term, relative to the workspace root; leading ../ is allowed. For find: list only entries with this owner.`        |
@@ -166,17 +174,18 @@ Each property of the parameter schema carries this `description`:
 ## 2. Workspace access {#workspace-access}
 
 The workspace of a call or an event is that of the workspace root ([terms.md, workspace
-root](terms.md#workspace-root)) of the invoking session's working directory. Each call reads the
-terms file anew and, unless its action is `find` with `uses` not `true` or `check` with `paths`,
-lists and reads the documents anew; `check` with `paths` reads only the listed documents. A call MUST be
-rejected, the first failure reported, with:
+root](terms.md#workspace-root)) of the invoking session's working directory. Each call discovers and
+reads the terms files anew ([terms.md, location and syntax](terms.md#location-and-syntax)) and,
+unless its action is `find` with `uses` not `true` or `check` with `paths`, lists and reads the
+documents anew; `check` with `paths` reads only the listed documents. A call MUST be rejected, the
+first failure reported, with:
 
-| Failure                                                                                           | Error text                                   |
-| ------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| The working directory has no workspace root                                                       | `<cwd> is not inside a Git working tree`     |
-| Git cannot be run, or a Git command of [terms.md, workspace](terms.md#workspace), fails otherwise | `git failed: <message>`                      |
-| The terms file exists and cannot be read                                                          | `cannot read .pi/pi-dent/terms.yaml: <code>` |
-| `find` or `check`, and there is no terms file                                                     | `no terms file at .pi/pi-dent/terms.yaml`    |
+| Failure                                                                                                    | Error text                               |
+| ---------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| The working directory has no workspace root                                                                | `<cwd> is not inside a Git working tree` |
+| Git cannot be run, or a Git command of [terms.md, workspace](terms.md#workspace), fails otherwise          | `git failed: <message>`                  |
+| A terms file exists and cannot be read                                                                     | `cannot read <termsFilePath>: <code>`    |
+| `find` or `check`, and the requested terms file (or any terms file, when `thesaurus` is omitted) is absent | `no terms file at <termsFilePath>`       |
 
 `<cwd>` is the working directory; `<message>` is the first line of what Git wrote to its error
 output, else the system's error message; `<code>` is the error code the file system reports
@@ -245,10 +254,13 @@ present only when its list is not empty or its field is set, indented by two spa
 5. `replacedBy: ` and each replacement as on line 4, joined by `, `;
 6. `reason: <reason>`.
 
-When the terms file gives T001 findings, the line `.pi/pi-dent/terms.yaml has <k> T001 findings;
-run check` ends the text, with or without a match.
+When `thesaurus` is set on `find`, only that thesaurus is searched; otherwise all discovered
+thesauri are searched (with `uses: true`, each thesaurus's uses are searched across its scope).
+When an entry comes from a named thesaurus, ` · thesaurus <name>` is appended to its header line.
+When any searched terms file gives T001 findings, `<termsFilePath> has <k> T001 findings; run check`
+ends the text for each such file, in thesaurus order.
 
-When `uses` is `true`, the documents of the workspace are read and each matching entry also lists
+When `uses` is `true`, the documents in the entry's thesaurus's scope are read and each matching entry also lists
 its uses: for an active entry, every occurrence of kind `label` or `form` ([terms.md,
 occurrences](terms.md#occurrences)) and every code span that uses it ([terms.md, uses](terms.md#uses));
 for a deprecated entry, every occurrence of kind `deprecated`. Each use has `kind` (`"prose"` for
@@ -266,25 +278,26 @@ then use order.
 
 ### 3.2 `check` {#check}
 
-Without `changes` and without `paths`, the text is the line `<n> findings · <d> documents · <e>
-entries`, then the text of each finding of the check of the workspace ([terms.md,
-findings](terms.md#findings)), in order, one per line. `<d>` is the number of documents and `<e>`
-the number of items of `terms`, `0` when `terms` is not a sequence. When the workspace has at
-least one repeated unregistered code span ([terms.md, uses](terms.md#uses)), the finding lines
-(or the header when there are none) are followed by an empty line, the line `<k> unregistered code
-spans in 2 or more documents (advisory):`, and one line per item in order: `  "<text>" (<d>
-documents: <paths>)`, `<paths>` being its paths joined by `, `. `details` is `{ action: "check",
-findings: [{ path, line, column, code, message }…] }` in finding order, and also holds
-`candidates: [{ text, paths }…]` in the same order when there is at least one item.
+When `thesaurus` is set on `check`, only that thesaurus is checked (plus T007 overlaps with other
+thesauri); otherwise all discovered thesauri are checked. Without `changes` and without `paths`,
+the text is the line `<n> findings · <d> documents · <e> entries`, then the text of each finding of
+the check ([terms.md, findings](terms.md#findings)), in order, one per line. `<d>` is the number of
+documents and `<e>` the total number of items of `terms` across the checked terms files. When the
+workspace has at least one repeated unregistered code span ([terms.md, uses](terms.md#uses)), the
+finding lines (or the header when there are none) are followed by an empty line, the line `<k>
+unregistered code spans in 2 or more documents (advisory):`, and one line per item in order:
+`  "<text>" (<d> documents: <paths>)`, `<paths>` being its paths joined by `, `. `details` is
+`{ action: "check", findings: [{ path, line, column, code, message }…] }` in finding order, and also
+holds `candidates: [{ text, paths }…]` in the same order when there is at least one item.
 
 With `paths`, each listed path is read as a document of the workspace; if any path is not a
 document of the workspace, the call MUST be rejected with `<path> is not a document` for the first
-such path in `paths` order. The prose check of the listed documents ([terms.md,
-findings](terms.md#findings)) is run without file checks. The text is `<n> findings · <d>
-documents · <e> entries`, `<d>` being the number of paths in `paths` and `<e>` the number of
-items of `terms` (`0` when `terms` is not a sequence), then the finding lines in order, followed by
-`.pi/pi-dent/terms.yaml has <k> T001 findings; run check` when the terms file gives T001 findings.
-`details` is `{ action: "check", findings: [{ path, line, column, code, message }…] }`.
+such path in `paths` order. Each listed document is prose-checked against the thesaurus (or
+thesauri, when `thesaurus` is omitted) whose scope contains it, without file checks. The text is
+`<n> findings · <d> documents · <e> entries`, `<d>` being the number of paths in `paths` and `<e>`
+the number of items of `terms` across the checked terms files, then the finding lines in order,
+followed by `<termsFilePath> has <k> T001 findings; run check` for each checked terms file with
+T001 findings. `details` is `{ action: "check", findings: [{ path, line, column, code, message }…] }`.
 
 With `changes`, the findings are the introduced findings of the change set ([terms.md, change
 checks](terms.md#change-checks)), and the first line is `<n> findings introduced · <c> changes · <d>
@@ -300,9 +313,18 @@ meaning as the terms file holds them, then one line per label occurrence of it, 
 
 The actions `add`, `update`, `rename`, `merge`, `split`, `deprecate`, `reown`, and `import` run the
 operation of the same name ([terms.md, operations](terms.md#operations), including `update` in
-[terms.md, `update`](terms.md#update)). The text is the summary line, then ` ·
-.pi/pi-dent/terms.yaml written` appended to it, then the edit list block, then, for `import`, the
-candidate block.
+[terms.md, `update`](terms.md#update)). When `thesaurus` is omitted: `add` (with an internal
+`owner`) and `import` (with `path`) infer the thesaurus whose scope contains that path (using
+`"default"` if none, or rejecting with `<field> <path> matches multiple thesauri (<names>); pass
+thesaurus` if more than one); `add` with an external `owner` uses `"default"`; `id`-based mutations
+(`update`, `rename`, `merge`, `split`, `deprecate`, `reown`) infer the one discovered thesaurus
+holding `id` (rejecting with `id <id> exists in multiple thesauri (<names>); pass thesaurus` if more
+than one, or `no entry <id> in any thesaurus` if none when multiple thesauri exist); `update` with
+`include` or `exclude` and no `id` uses `"default"` when at most one thesaurus exists, else requires
+`thesaurus`. When `include` or `exclude` is passed to `add`, `update`, or `import`, it sets
+`settings.include` or `settings.exclude` on the target thesaurus. The text is the summary line,
+then ` · <termsFilePath> written` appended to it, then the edit list block, then, for `import`,
+the candidate block.
 
 | Action      | Summary line                                                                                                                                      |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -339,10 +361,10 @@ item without a suggested text; for `import` it also holds `candidates: [{ id, te
 
 ### 4.1 Effective setting {#effective-setting}
 
-The after-edit check is off for a workspace without a terms file. Otherwise it is on when the
-terms file's `settings.checkAfterEdit` is `true` and off when it is `false`; when that value is
-absent or counts as absent ([terms.md, root](terms.md#root)), the configuration value of
-[configuration](#configuration) decides, and without one the check is off.
+The after-edit check runs per governing thesaurus: for each discovered thesaurus whose scope
+([terms.md, root](terms.md#root)) contains the target document, it is on when that thesaurus's
+`settings.checkAfterEdit` is `true`, off when `false`, and otherwise follows
+[configuration](#configuration).
 
 ### 4.2 Configuration {#configuration}
 
@@ -373,10 +395,10 @@ The extension MUST handle every `tool_result` event whose tool name is `edit` or
 `isError` is false. Its target is the event input's `path` when it is a string, with one leading `@`
 removed and `~` or a leading `~/` standing for the user's home directory, resolved against the
 invoking session's working directory when relative. The target's directory is resolved through
-symbolic links (realpath) before its workspace path is taken. When the after-edit check is on, read
-at the event, and the target is a document of the workspace, the extension MUST run the prose checks
-of that document ([terms.md, prose checks](terms.md#prose-checks)) on its current text, with the
-findings that valid suppression comments suppress left out. When at least one finding remains, the
+symbolic links (realpath) before its workspace path is taken. When at least one thesaurus's after-edit check is on for the target, read at the event, and the
+target is a document of the workspace, the extension MUST run the prose checks of each such
+thesaurus ([terms.md, prose checks](terms.md#prose-checks)) on its current text, with the findings
+that valid suppression comments suppress left out. When at least one finding remains, the
 handler MUST return the event's content with one text block appended: `Terms check of <path>: <n>
 findings`, then the text of each finding, one per line, `<path>` being the target's workspace path.
 In every other case, a failure to run Git or read a file included, the handler MUST leave the result

@@ -53,12 +53,15 @@ checks](#file-checks) defines the check that uses these texts; the extension sup
 
 ### 2.1 Location and syntax {#location-and-syntax}
 
-The terms file of a workspace is `.pi/pi-dent/terms.yaml` under its workspace root; no other path is
-the terms file. Its text is its bytes decoded as UTF-8, without a leading U+FEFF, parsed as one YAML
-document ([YAML 1.2.2]) with the core schema (Section 10.3 of [YAML 1.2.2]), so that a date is a
-string. A text that is not valid UTF-8, that does not parse, that holds other than exactly one
-document, or that has a duplicate key in a mapping gives one T001 finding ([file
-checks](#file-checks)) and no settings and no entries.
+The default terms file of a workspace is `.pi/pi-dent/terms.yaml` under its workspace root, with
+name `"default"`. A workspace MAY also have named terms files `.pi/pi-dent/terms.<name>.yaml`,
+where `<name>` matches `^[a-z0-9]+(-[a-z0-9]+)*$` and is not `"default"`. No other path is a
+terms file; `"default"` precedes named thesauri, which are ordered by ascending name. Each terms
+file's text is its bytes decoded as UTF-8, without a leading U+FEFF, parsed as one YAML document
+([YAML 1.2.2]) with the core schema (Section 10.3 of [YAML 1.2.2]), so that a date is a string. A
+text that is not valid UTF-8, that does not parse, that holds other than exactly one document, or
+that has a duplicate key in a mapping gives one T001 finding ([file checks](#file-checks)) and no
+settings and no entries.
 
 ### 2.2 Root {#root}
 
@@ -75,6 +78,20 @@ type, gives one T001 finding and counts as absent.
 | `settings` key   | Type              | Contract                                                                                                                   |
 | ---------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | `checkAfterEdit` | boolean, optional | Whether the after-edit check runs in this workspace ([terms-tool.md, effective setting](terms-tool.md#effective-setting)). |
+| `include`        | glob[], optional  | Workspace-relative glob patterns selecting the documents in this thesaurus's scope.                                        |
+| `exclude`        | glob[], optional  | Workspace-relative glob patterns excluded from this thesaurus's scope.                                                     |
+
+A glob pattern is a one-line string with no leading or trailing white space, no U+0000, no leading
+`/`, and no `..` segment. In a glob pattern matched against a workspace path: `**/` (or `/**`, or
+`**` as a whole pattern) matches zero or more path segments; any other `**` matches zero or more
+characters; `*` matches zero or more characters other than `/`; `?` matches one character other
+than `/`; every other character matches itself.
+
+For a named thesaurus, `include` defaults to empty (matching no document) when absent; its scope
+is the documents matching at least one `include` pattern and no `exclude` pattern. For `"default"`,
+when `include` is present its scope is the documents matching at least one `include` pattern and no
+`exclude` pattern; when `include` is absent its scope is every document not in any named
+thesaurus's scope, minus documents matching its `exclude` patterns.
 
 An unknown key of the root, of `settings`, of an entry, or of a history item follows the
 unknown-key rule (pi-dent-agent `specs/config-file.md`, Section 2), the one
@@ -143,9 +160,12 @@ Every terms file an operation writes is in canonical form:
 
 1. UTF-8 without a byte-order mark; every line ends with a line feed; no line has trailing
    white space.
-2. When the input had a non-empty `settings`, the line `settings:` and each of its keys as
-   `<key>: <value>` on its own line indented by 2 spaces, in the order of the table of
-   [root](#root); then `terms:`, or `terms: []` when there is no entry.
+2. When the input had a non-empty `settings`, the line `settings:` and each of its keys in the
+   order of the table of [root](#root): a scalar key as `<key>: <value>` indented by 2 spaces, and
+   a sequence key (`include`, `exclude`) as `<key>:` indented by 2 spaces followed by each item as
+   `- <item>` indented by 4 spaces (omitted when empty unless `include` is explicitly empty on
+   `"default"`, which is written `include: []`); then `terms:`, or `terms: []` when there is no
+   entry.
 3. Each entry as a block sequence item, ` - id: <id>`, then its other present fields, each on its
    own line indented by 4 spaces, in the order of the table of [entries](#entries), a list field as
    `<field>:` alone. An empty list and an absent optional field are not written.
@@ -325,33 +345,36 @@ finding a valid suppression comment suppresses left out.
 
 ### 5.2 File checks {#file-checks}
 
-A file check finding has the path `.pi/pi-dent/terms.yaml`. `<id>` is the concerned entry's `id`. A
+A file check finding has the path of the concerned terms file (`.pi/pi-dent/terms.yaml` for
+`"default"`, `.pi/pi-dent/terms.<name>.yaml` for `<name>`). `<id>` is the concerned entry's `id`. A
 T001 finding concerns the entry its `<value path>` is or lies under, left in or not. Any other
 finding concerns the entry `<id>` and every entry its message names. A finding is placed at the
 start of a YAML node: for T001, the node its `<value path>` names, or line 1, column 1 for `(file)`
 except that a syntax error is placed where the parser reports it; for T002, the label or `forms`
 item `<p>`; for T003, the item `<x>`, the item naming the entry itself, the `owner` value, or the
 `replacedBy` value of a cycle; for T004, the value of the `reason` or `<field>` its message names,
-else the entry; for T005, the `label` value; for T006, the `owner` value.
+else the entry; for T005, the `label` value; for T006, the `owner` value; for T007, `settings.include`,
+else `settings`, else line 1, column 1.
 
-| Code | Condition                                                                                                                                                                                                            | Message                                                        |
-| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| T001 | A violation of [terms file](#terms-file)                                                                                                                                                                             | `<value path>: <reason>`                                       |
-| T002 | The normalised label or a normalised `forms` phrase `<p>` of an active entry equals the normalised label or a normalised `forms` phrase of another entry `<other>` that is deprecated, or active with a smaller `id` | `<id>: "<p>" is also a label or form of <other>`               |
-| T002 | The normalised label or a normalised `forms` phrase `<p>` of an active entry equals a normalised `reject` phrase of an active entry `<other>`, itself included                                                       | `<id>: "<p>" is a reject phrase of <other>`                    |
-| T003 | An id `<x>` in the entry's `<field>`, `distinguish` or `replacedBy`, is not an existing id                                                                                                                           | `<id>: <field> names <x>, which is not an entry`               |
-| T003 | The entry's `distinguish` or `replacedBy` holds its own `id`                                                                                                                                                         | `<id>: <field> names the entry itself`                         |
-| T003 | The `owner` of an active entry is internal and is not a document                                                                                                                                                     | `<id>: owner <owner> is not a document`                        |
-| T003 | The entry has the smallest `id` of its cycle set, when that set holds two or more entries                                                                                                                            | `<id>: replacedBy cycle through <ids>`                         |
-| T004 | A deprecated entry has no `reason`                                                                                                                                                                                   | `<id>: deprecated without a reason`                            |
-| T004 | A deprecated entry with `reason` `merged` or `renamed` has other than exactly one replacement                                                                                                                        | `<id>: reason <reason> needs exactly one replacement, has <n>` |
-| T004 | A deprecated entry with `reason` `split` has fewer than two replacements                                                                                                                                             | `<id>: reason split needs at least two replacements, has <n>`  |
-| T004 | A deprecated entry with `reason` `out-of-scope` has a replacement                                                                                                                                                    | `<id>: reason out-of-scope takes no replacement, has <n>`      |
-| T004 | An active entry has `reason` or a replacement                                                                                                                                                                        | `<id>: <field> is set on an active entry`                      |
-| T005 | An active entry with `key` `shared` or `confusable` is used by no document                                                                                                                                           | `<id>: "<label>" is used by no document`                       |
-| T005 | An active entry with `key` `shared` is used by exactly one document                                                                                                                                                  | `<id>: "<label>" is shared but used only by <path>`            |
-| T005 | An active entry with `key` `local` is used by a document `<path>` other than its owner (one finding per such document)                                                                                               | `<id>: "<label>" is local but used by <path>`                  |
-| T006 | An active entry's owner text is available from its document or its supplied external owner text, and that text does not use the entry                                                                                | `<id>: owner <owner> does not use "<label>"`                   |
+| Code | Condition                                                                                                                                                                                                            | Message                                                                                                                |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| T001 | A violation of [terms file](#terms-file)                                                                                                                                                                             | `<value path>: <reason>`                                                                                               |
+| T002 | The normalised label or a normalised `forms` phrase `<p>` of an active entry equals the normalised label or a normalised `forms` phrase of another entry `<other>` that is deprecated, or active with a smaller `id` | `<id>: "<p>" is also a label or form of <other>`                                                                       |
+| T002 | The normalised label or a normalised `forms` phrase `<p>` of an active entry equals a normalised `reject` phrase of an active entry `<other>`, itself included                                                       | `<id>: "<p>" is a reject phrase of <other>`                                                                            |
+| T003 | An id `<x>` in the entry's `<field>`, `distinguish` or `replacedBy`, is not an existing id                                                                                                                           | `<id>: <field> names <x>, which is not an entry`                                                                       |
+| T003 | The entry's `distinguish` or `replacedBy` holds its own `id`                                                                                                                                                         | `<id>: <field> names the entry itself`                                                                                 |
+| T003 | The `owner` of an active entry is internal and is not a document                                                                                                                                                     | `<id>: owner <owner> is not a document`                                                                                |
+| T003 | The entry has the smallest `id` of its cycle set, when that set holds two or more entries                                                                                                                            | `<id>: replacedBy cycle through <ids>`                                                                                 |
+| T004 | A deprecated entry has no `reason`                                                                                                                                                                                   | `<id>: deprecated without a reason`                                                                                    |
+| T004 | A deprecated entry with `reason` `merged` or `renamed` has other than exactly one replacement                                                                                                                        | `<id>: reason <reason> needs exactly one replacement, has <n>`                                                         |
+| T004 | A deprecated entry with `reason` `split` has fewer than two replacements                                                                                                                                             | `<id>: reason split needs at least two replacements, has <n>`                                                          |
+| T004 | A deprecated entry with `reason` `out-of-scope` has a replacement                                                                                                                                                    | `<id>: reason out-of-scope takes no replacement, has <n>`                                                              |
+| T004 | An active entry has `reason` or a replacement                                                                                                                                                                        | `<id>: <field> is set on an active entry`                                                                              |
+| T005 | An active entry with `key` `shared` or `confusable` is used by no document                                                                                                                                           | `<id>: "<label>" is used by no document`                                                                               |
+| T005 | An active entry with `key` `shared` is used by exactly one document                                                                                                                                                  | `<id>: "<label>" is shared but used only by <path>`                                                                    |
+| T005 | An active entry with `key` `local` is used by a document `<path>` in its thesaurus's scope other than its owner (one finding per such document)                                                                      | `<id>: "<label>" is local but used by <path>`                                                                          |
+| T006 | An active entry's owner text is available from its document or its supplied external owner text, and that text does not use the entry                                                                                | `<id>: owner <owner> does not use "<label>"`                                                                           |
+| T007 | One or more documents are in the scope of both this thesaurus and another thesaurus `<other>` (one finding per overlapping `<other>`)                                                                                | `scope overlaps <other> on <firstPath>` (1 document) or `scope overlaps <other> on <n> documents (first: <firstPath>)` |
 
 `<value path>` names the concerned value from the root, mapping keys joined by `.` and sequence
 positions written `[<i>]` from 0, such as `terms[3].label`; it is `(root)` for the root value
@@ -374,10 +397,10 @@ itself, and `(file)` for a failure of [location and syntax](#location-and-syntax
 that [root](#root), [entries](#entries), or [history items](#history-items) gives the value: `a
 mapping`, `a sequence`, `true or false`, `a string`, `an id matching ^[a-z0-9]+(-[a-z0-9]+)*$`, `a
 phrase (one trimmed line holding a letter, mark, or digit)`, `one non-empty line`, `a workspace path
-ending with .md`, `an owner path ending with .md`, `a date YYYY-MM-DD`, or, for an enumeration, `one
+ending with .md`, `an owner path ending with .md`, `a glob pattern`, `a date YYYY-MM-DD`, or, for an enumeration, `one
 of ` and its values in table order joined by `, `.
 
-An external owner gives no T003 owner finding, whether or not its text is available. T006
+For T005, only documents in the thesaurus's scope ([root](#root)) count as uses. An external owner gives no T003 owner finding, whether or not its text is available. T006
 skips an unavailable external owner. External owner use does not count toward T005's document
 counts. A `local` entry used by no document gives no zero-use T005: only T006 applies when its
 owner text is available and does not use it (or T003 when its internal owner is not a document).
@@ -425,8 +448,8 @@ the library takes no revision and runs no Git command. Each change has these fie
 A change's base path is its `from`, else its `path`. A change set is valid when each of these
 conditions holds:
 
-1. Every `path` and `from` is `.pi/pi-dent/terms.yaml` or a workspace path ending with `.md`.
-2. A `from` is `.pi/pi-dent/terms.yaml` exactly when its change's `path` is.
+1. Every `path` and `from` is a terms file path ([location and syntax](#location-and-syntax)) or a workspace path ending with `.md`.
+2. A `from` is a terms file path exactly when its change's `path` is the same terms file path.
 3. A change with a `from` has a `before` that is not null.
 4. No `before` holds a lone surrogate.
 5. No two changes have the same `path`.
@@ -441,8 +464,8 @@ The base workspace is the workspace with each change undone:
 1. Its documents are the workspace's documents without those at a change's `path` or base path,
    plus, for each change whose base path ends with `.md` and whose `before` is not null and holds
    no U+0000, a document at the base path whose text is `before` without a leading U+FEFF.
-2. Its terms file is, when a change has the `path` `.pi/pi-dent/terms.yaml`, that change's `before`
-   encoded as UTF-8, or none when it is null; otherwise the workspace's terms file.
+2. Its terms files are the workspace's terms files with each change whose `path` is a terms file
+   path replaced by that change's `before` encoded as UTF-8 (or removed when `before` is null).
 3. Its external owner texts are the workspace's.
 
 The lines of a text are its parts between line endings ([documents](#documents)); an empty part
