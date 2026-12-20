@@ -47,10 +47,10 @@ export interface ConfigDependencies {
   readonly readFile?: (path: string) => string | undefined;
 }
 
-/** specs/terms-tool.md#configuration: `PI_DENT_DIR` when non-empty, else `~/.pi/pi-dent`. */
+/** specs/terms-tool.md#configuration */
 export function globalDir(homeDir: string, env: Environment): string {
   const dir = env["PI_DENT_DIR"];
-  return dir === undefined || dir === "" ? join(homeDir, ".pi", "pi-dent") : dir;
+  return dir === undefined || dir.trim() === "" ? join(homeDir, ".pi", "pi-dent") : dir;
 }
 
 /** The layer file paths: `<global dir>/pi-dent.conf` and `<cwd>/.pi/pi-dent/pi-dent.conf`. */

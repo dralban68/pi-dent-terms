@@ -17,11 +17,19 @@ test("4.2 config: the layer paths are ~/.pi/pi-dent/pi-dent.conf and <cwd>/.pi/p
   assert.deepEqual(layerPaths(CWD, HOME), { global: GLOBAL, project: PROJECT });
 });
 
-test("4.2 config: an empty PI_DENT_DIR keeps the global layer at ~/.pi/pi-dent/pi-dent.conf", () => {
+test("4.2 config: an empty or white-space PI_DENT_DIR keeps the global layer at ~/.pi/pi-dent", () => {
   assert.equal(layerPaths(CWD, HOME, { PI_DENT_DIR: "" }).global, GLOBAL);
+  assert.equal(layerPaths(CWD, HOME, { PI_DENT_DIR: " \t\n" }).global, GLOBAL);
 });
 
-test("4.2 config: a non-empty PI_DENT_DIR holds the global layer", () => {
+test("4.2 config: a PI_DENT_DIR with a non-white-space character is used verbatim", () => {
+  assert.equal(
+    layerPaths(CWD, HOME, { PI_DENT_DIR: " /state/pd " }).global,
+    " /state/pd /pi-dent.conf",
+  );
+});
+
+test("4.2 config: a set PI_DENT_DIR holds the global layer", () => {
   const env = { PI_DENT_DIR: "/state/pd" };
   assert.deepEqual(layerPaths(CWD, HOME, env), {
     global: "/state/pd/pi-dent.conf",
