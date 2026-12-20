@@ -382,7 +382,10 @@ This specification contributes the root key `terms` to pi-dent's configuration f
 
 The extension MUST read the configuration as pi-dent-agent `specs/config-file.md`, Sections 1, 2, 3,
 and 7, specify it, once per extension instance (one call of the extension factory), at the
-instance's first `session_start`; a layer that those sections drop is dropped without a diagnostic
+instance's first `session_start`. The global layer is `pi-dent.conf` in the pi-dent global
+directory: the value of the environment variable `PI_DENT_DIR` when set and non-empty, used
+verbatim, else `~/.pi/pi-dent`; the project layer stays `<cwd>/.pi/pi-dent/pi-dent.conf`. A layer
+that those sections drop is dropped without a diagnostic
 from this extension. A `terms` value that is not an object, or a `checkAfterEdit` value that is not
 a boolean, MUST produce one diagnostic and be ignored; unknown keys of `terms` follow the
 unknown-key rule (pi-dent-agent `specs/config-file.md`, Section 2). The diagnostics are `<file>:

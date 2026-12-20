@@ -47,10 +47,20 @@ export interface ConfigDependencies {
   readonly readFile?: (path: string) => string | undefined;
 }
 
-/** The layer file paths: `~/.pi/pi-dent/pi-dent.conf` and `<cwd>/.pi/pi-dent/pi-dent.conf`. */
-export function layerPaths(cwd: string, homeDir: string): { global: string; project: string } {
+/** specs/terms-tool.md#configuration: `PI_DENT_DIR` when non-empty, else `~/.pi/pi-dent`. */
+export function globalDir(homeDir: string, env: Environment): string {
+  const dir = env["PI_DENT_DIR"];
+  return dir === undefined || dir === "" ? join(homeDir, ".pi", "pi-dent") : dir;
+}
+
+/** The layer file paths: `<global dir>/pi-dent.conf` and `<cwd>/.pi/pi-dent/pi-dent.conf`. */
+export function layerPaths(
+  cwd: string,
+  homeDir: string,
+  env: Environment = {},
+): { global: string; project: string } {
   return {
-    global: join(homeDir, ".pi", "pi-dent", "pi-dent.conf"),
+    global: join(globalDir(homeDir, env), "pi-dent.conf"),
     project: join(cwd, ".pi", "pi-dent", "pi-dent.conf"),
   };
 }
@@ -246,7 +256,7 @@ export function loadTermsConfig(dependencies: ConfigDependencies): TermsConfig {
   const homeDir = dependencies.homeDir ?? homedir();
   const env = dependencies.env ?? process.env;
   const readFile = dependencies.readFile ?? readText;
-  const paths = layerPaths(dependencies.cwd, homeDir);
+  const paths = layerPaths(dependencies.cwd, homeDir, env);
   const layerOf = (path: string): ConfigLayer | undefined => {
     const text = readFile(path);
     return text === undefined ? undefined : parseLayer(path, text, dependencies.cwd, env);

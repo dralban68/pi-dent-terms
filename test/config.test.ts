@@ -17,6 +17,26 @@ test("4.2 config: the layer paths are ~/.pi/pi-dent/pi-dent.conf and <cwd>/.pi/p
   assert.deepEqual(layerPaths(CWD, HOME), { global: GLOBAL, project: PROJECT });
 });
 
+test("4.2 config: an empty PI_DENT_DIR keeps the global layer at ~/.pi/pi-dent/pi-dent.conf", () => {
+  assert.equal(layerPaths(CWD, HOME, { PI_DENT_DIR: "" }).global, GLOBAL);
+});
+
+test("4.2 config: a non-empty PI_DENT_DIR holds the global layer", () => {
+  const env = { PI_DENT_DIR: "/state/pd" };
+  assert.deepEqual(layerPaths(CWD, HOME, env), {
+    global: "/state/pd/pi-dent.conf",
+    project: PROJECT,
+  });
+  const config = loadTermsConfig({
+    cwd: CWD,
+    homeDir: HOME,
+    env,
+    readFile: (path) =>
+      path === "/state/pd/pi-dent.conf" ? '{ "terms": { "checkAfterEdit": true } }' : undefined,
+  });
+  assert.equal(config.checkAfterEdit, true);
+});
+
 test("4.2 config: no layer gives no value and no diagnostic", () => {
   const config = load({});
   assert.equal(config.checkAfterEdit, undefined);
