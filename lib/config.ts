@@ -10,7 +10,7 @@
 
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { parseTree, type Node, type ParseError } from "jsonc-parser";
 
 /** The root key this extension contributes (specs/terms-tool.md#configuration). */
@@ -50,7 +50,7 @@ export interface ConfigDependencies {
 /** specs/terms-tool.md#configuration */
 export function globalDir(homeDir: string, env: Environment): string {
   const dir = env["PI_DENT_DIR"];
-  return dir === undefined || dir.trim() === "" ? join(homeDir, ".pi", "pi-dent") : dir;
+  return dir === undefined || dir.trim() === "" ? join(homeDir, ".pi", "pi-dent") : resolve(dir);
 }
 
 /** The layer file paths: `<global dir>/pi-dent.conf` and `<cwd>/.pi/pi-dent/pi-dent.conf`. */

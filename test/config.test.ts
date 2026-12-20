@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { test } from "node:test";
 
 import { layerPaths, loadTermsConfig, parseLayer, resolveConfig } from "../lib/config.ts";
@@ -22,10 +23,17 @@ test("4.2 config: an empty or white-space PI_DENT_DIR keeps the global layer at 
   assert.equal(layerPaths(CWD, HOME, { PI_DENT_DIR: " \t\n" }).global, GLOBAL);
 });
 
-test("4.2 config: a PI_DENT_DIR with a non-white-space character is used verbatim", () => {
+test("4.2 config: a PI_DENT_DIR with a non-white-space character is not trimmed", () => {
   assert.equal(
-    layerPaths(CWD, HOME, { PI_DENT_DIR: " /state/pd " }).global,
-    " /state/pd /pi-dent.conf",
+    layerPaths(CWD, HOME, { PI_DENT_DIR: "/state/pd " }).global,
+    "/state/pd /pi-dent.conf",
+  );
+});
+
+test("4.2 config: a relative PI_DENT_DIR resolves against the process working directory", () => {
+  assert.equal(
+    layerPaths(CWD, HOME, { PI_DENT_DIR: "rel/pd" }).global,
+    join(process.cwd(), "rel", "pd", "pi-dent.conf"),
   );
 });
 
